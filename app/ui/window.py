@@ -113,3 +113,8 @@ class Window:
 
         # show the first visit without waiting for a timer.
         frame()
+
+    def show_stats(self, route, explored, milliseconds):
+        # count links between pages, including zero for a single page.
+        summary = f"{len(route)-1} clicks" if route else "no path exists with these settings"
+        self.results.status.configure(text=f"{summary}, {explored:,} explored, {milliseconds:.2f} ms")
