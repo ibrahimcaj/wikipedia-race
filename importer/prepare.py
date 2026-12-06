@@ -180,3 +180,40 @@ def write_graph(db, bounds, graph, work, source, date):
         db.execute("insert into snapshot values (?,?,?)", (date, bounds[-1], bases[0]))
         db.commit()
         return bases[0]
+
+
+def build(output, cache, date):
+    # leave an existing snapshot available if the new import fails.
+    if output.exists():
+        raise SystemExit(f"Choose a new output directory: {output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    # build beside the destination so the finished folder can be renamed.
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        work = Path(temp)
+        # keep final files apart from temporary id maps.
+        graph = work / "graph"
+        graph.mkdir()
+        with closing(sqlite3.connect(graph / "titles.db")) as db:
+            # keep titles for display, aliases for lookup and topics for linking.
+            db.executescript("""
+                create table articles(id integer primary key, lang text, title text, folded text);
+                create table aliases(lang text, title text, id integer);
+                create table topics(q integer, id integer);
+            """)
+            # each new edition starts after the last id of the previous one.
+            bounds = [0]
+            source = partial(dump, cache=cache, date=date)
+            # catalog all editions before looking for shared topics.
+            for lang in EDITIONS:
+                bounds.append(catalog(db, lang, bounds[-1], work, partial(source, lang)))
+            # build the indexes after loading the rows in bulk.
+            db.executescript("""
+                create index by_topic on topics(q);
+                create index by_title on articles(lang, folded);
+                create index by_alias on aliases(lang, title);
+            """)
+            # write both link directions while the topic table is still open.
+            total = write_graph(db, bounds, graph, work, source, date)
+        # publish only the finished graph.
+        graph.rename(output)
+        print(f"Ready: {bounds[-1]:,} articles, {total:,} directed links", flush=True)
