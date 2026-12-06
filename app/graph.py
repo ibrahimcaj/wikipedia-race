@@ -92,3 +92,12 @@ class Graph:
         if len(offsets) != self.size + 1 or len(ids) != self.titles.edges or offsets[-1] != len(ids):
             raise ValueError("incomplete graph files")
         return offsets, ids
+
+    def mask(self, languages=()):
+        # zero means the search may visit this article.
+        blocked = np.zeros(self.size, dtype=np.uint8)
+        for lang in languages:
+            # each edition owns one continuous range of ids.
+            low, high = self.titles.bounds[lang]
+            blocked[low:high] = 1
+        return blocked
