@@ -71,3 +71,13 @@ class ArticleField(ttk.Frame):
             self.name.set(self.matches.get(selected[0]))
             self.title.focus_set()
         return "break"
+
+    def close_if_outside(self):
+        # keep matches open when focus moves between entry and list.
+        if self.focus_get() not in (self.title, self.matches):
+            self.matches.grid_remove()
+
+    def selected(self):
+        # resolve typed titles too, even if no suggestion was clicked.
+        self.matches.grid_remove()
+        return self.titles.find(self.language.get(), self.title.get())
