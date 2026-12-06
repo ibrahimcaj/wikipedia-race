@@ -118,3 +118,15 @@ class Window:
         # count links between pages, including zero for a single page.
         summary = f"{len(route)-1} clicks" if route else "no path exists with these settings"
         self.results.status.configure(text=f"{summary}, {explored:,} explored, {milliseconds:.2f} ms")
+
+    def show_result(self, route, stats, race, blocked):
+        self.show_stats(route, stats.explored, stats.milliseconds)
+        # highlight the meeting page only in search results.
+        row = route.index(stats.meeting) if stats.meeting >= 0 and not race else None
+        # keep the solution hidden while the player races.
+        self.canvas.highlight([] if race else route, row if self.slow.get() else None)
+        if race and route:
+            self.results.start_race(route, blocked)
+        # the results list selects the target if there is no meeting row.
+        else:
+            self.results.show_path(route, row=row)
