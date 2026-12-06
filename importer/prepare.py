@@ -217,3 +217,17 @@ def build(output, cache, date):
         # publish only the finished graph.
         graph.rename(output)
         print(f"Ready: {bounds[-1]:,} articles, {total:,} directed links", flush=True)
+
+
+if __name__ == "__main__":
+    # keep default paths on the same drive as the project.
+    root = Path(__file__).resolve().parents[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    # allow a different destination, cache folder or snapshot date.
+    parser.add_argument("--output", type=Path, default=root / "data")
+    parser.add_argument("--cache", type=Path, default=root / ".cache")
+    parser.add_argument("--date", default=DATE)
+    args = parser.parse_args()
+    # keep sqlite's temporary files on the chosen output drive.
+    os.environ["SQLITE_TMPDIR"] = str(args.output.resolve().parent)
+    build(args.output, args.cache, args.date)
