@@ -44,3 +44,9 @@ The distribution already contains the prepared graph. To collect a fresh copy of
 | `app/graph.py` and `app/search.cpp` | Load the link arrays and run the C++ searches. |
 | `importer/` | Wikimedia downloads, parsing and graph construction. |
 | `data/` | Article titles in SQLite and the forward and reverse link arrays. |
+
+**Vertices and links.** One vertex represents one non-redirect page in the main article namespace. An internal link is one directed click, including links that Wikimedia records from templates. Duplicate edges and self-loops are dropped. Each edition keeps its own vertex for a topic. Pages in different editions sharing a Wikidata item get a language-switch edge in each direction. Other cross-wiki links are outside this graph.
+
+**Redirects.** A local redirect to another main-namespace article costs zero extra clicks. Redirect titles are searchable aliases and links through a chain go to the final article. A fragment points to its article. Missing targets, redirect cycles, non-article namespaces and interwiki redirects are discarded.
+
+**Storage.** IDs are consecutive integers. For each direction, one flat array holds the neighbor IDs and another holds their starting positions. The neighbors of article `v` occupy positions `offset[v]` through `offset[v+1] - 1`. The app memory-maps both directions read-only. The operating system reads file pages on demand and can reuse recently accessed pages. Each search traverses these arrays afresh. The title database is used for display and selection.
