@@ -49,3 +49,18 @@ class GraphView(tk.Canvas):
         # eight pixels is close enough to count as a hit.
         self.selected = article if distances[article] <= 64 else None
         self.draw()
+
+    def resize(self):
+        # another resize can now be scheduled.
+        self.pending = None
+        w, h = self.winfo_width(), self.winfo_height()
+        # one scale for both axes keeps the clouds round.
+        scale = min(w / 3.0, h / 2.35)
+        self.center = (w // 2, h // 2)
+        # place article ids and edition labels in the same coordinate system.
+        self.points = self.map.points * scale + self.center
+        self.labels = {lang: np.array(pos) * scale + self.center for lang, pos in self.map.editions.items()}
+        # save the grey background for the next playback frame.
+        self.shades = pixels(self.points, w, h).reshape(h, w)
+        self.image = photo(self.shades)
+        self.draw()
