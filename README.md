@@ -31,3 +31,16 @@ After setup, use `make run` or double-click the Mac launcher. To check the insta
 ### Build a new snapshot
 
 The distribution already contains the prepared graph. To collect a fresh copy of the dated dumps, install curl and run `.venv/bin/python -B -m importer.prepare --output data-new`. Launch it with `.venv/bin/python -B -m app.ui.window data-new`. For a source checkout with no data folder, `make prepare` builds the default snapshot.
+
+## How it works
+
+| Folder | Contents |
+|---|---|
+| `app/ui/window.py` | Starts the app and handles Search and Race. |
+| `app/ui/articles.py` | Choose a language and article. |
+| `app/map_data.py` and `app/ui/graph_view.py` | Position all articles and draw the interactive map. |
+| `app/ui/results.py` | Show a route or follow links in a race. Scroll through long routes. |
+| `app/titles.py` | Look up names, languages and redirects in SQLite. |
+| `app/graph.py` and `app/search.cpp` | Load the link arrays and run the C++ searches. |
+| `importer/` | Wikimedia downloads, parsing and graph construction. |
+| `data/` | Article titles in SQLite and the forward and reverse link arrays. |
