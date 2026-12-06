@@ -37,3 +37,15 @@ class GraphView(tk.Canvas):
         # several resize events can share one redraw.
         if self.pending is None:
             self.pending = self.after_idle(self.resize)
+
+    def inspect(self, event):
+        # picking a point needs the first map to be ready.
+        if self.image is None:
+            return
+        # squared distance finds the nearest article without square roots.
+        diff = self.points - (event.x, event.y)
+        distances = np.einsum("ij,ij->i", diff, diff)
+        article = int(np.argmin(distances))
+        # eight pixels is close enough to count as a hit.
+        self.selected = article if distances[article] <= 64 else None
+        self.draw()
