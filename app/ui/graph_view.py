@@ -74,3 +74,61 @@ class GraphView(tk.Canvas):
         self.current = None if row is None else route[row]
         self.selected = None
         self.draw()
+
+    def draw(self):
+        # wait until there is an image to draw on.
+        if self.image is None:
+            return
+        # clear old marks and reuse the background image.
+        self.delete("all")
+        self.frame = self.image
+        if len(self.visits):
+            # many articles can share one pixel.
+            layer = self.shades.copy()
+            h, w = layer.shape
+            # turn explored ids into pixels and keep them inside the image.
+            x, y = self.points[self.visits].astype(int).T
+            layer[y.clip(0, h-1), x.clip(0, w-1)] = 255
+            self.frame = photo(layer)
+        # draw the map first so its links and labels stay visible on top.
+        self.create_image(*self.center, image=self.frame)
+        if self.selected is not None:
+            x, y = self.points[self.selected]
+            # the two offsets select links from just the clicked article.
+            offsets, ids = self.graph.outgoing
+            links = ids[offsets[self.selected]:offsets[self.selected + 1]]
+            if len(links):
+                # one stroke draws all the spokes of the selected article.
+                spokes = np.empty((len(links), 4))
+                # each pair runs from the click to one linked page.
+                spokes[:, :2] = (x, y)
+                spokes[:, 2:] = self.points[links]
+                self.create_line(spokes.tolist(), fill="#909090")
+            # a square marks which page the user picked.
+            self.create_rectangle(x-5, y-5, x+5, y+5, outline="white")
+        if self.route:
+            points = self.points[self.route]
+            # an arrow needs at least two points.
+            if len(points) > 1:
+                self.create_line(points.tolist(), fill="white", arrow="last")
+            # mark only the ends when too many dots would cover the line.
+            for x, y in (points if len(points) <= 32 else points[[0, -1]]):
+                self.create_oval(x-3, y-3, x+3, y+3, fill="white")
+            # a ring identifies the start of the forward branch.
+            x, y = points[0]
+            self.create_oval(x-7, y-7, x+7, y+7, outline="white")
+        if self.backward:
+            # reverse the points so the dashes lead out from the target.
+            points = self.points[self.backward[::-1]]
+            if len(points) > 1:
+                self.create_line(points.tolist(), fill="white", dash=(5, 3), arrow="last")
+            # a square marks where the backward search began.
+            x, y = points[0]
+            self.create_rectangle(x-4, y-4, x+4, y+4, outline="white")
+        if self.current is not None:
+            # ring the same article that the list highlights.
+            x, y = self.points[self.current]
+            self.create_oval(x-9, y-9, x+9, y+9, outline="white", width=2)
+        # draw edition names last so they stay readable.
+        for lang, point in self.labels.items():
+            self.create_text(*point, text=lang, fill="white")
