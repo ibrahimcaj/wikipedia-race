@@ -153,3 +153,30 @@ def adjacency(db, lang, low, high, work, source, files, bases):
         chunk[local] = (chunk[local] << 32) | (chunk[local] >> 32)
     # sorting again groups pages by their incoming links.
     bases[1] = write_side(pairs, low, high, *files[1], bases[1])
+
+
+def write_graph(db, bounds, graph, work, source, date):
+    # close all four files together even if an edition fails.
+    with ExitStack() as stack:
+        bases = [0, 0]
+        files = []
+        # each direction needs an offset file and a neighbor file.
+        for direction in ("out", "in"):
+            offsets, links = [stack.enter_context((graph / f"{direction}.{ext}").open("wb"))
+                              for ext in ("idx", "ids")]
+            # the first article starts at link position zero.
+            offsets.write(bytes(4))
+            files.append((offsets, links))
+        # append editions in id order so their offset ranges line up.
+        for lang, low, high in zip(EDITIONS, bounds, bounds[1:]):
+            adjacency(db, lang, low, high, work, partial(source, lang), files, bases)
+        # the two directions must describe the same number of links.
+        if bases[0] != bases[1] or not bases[0]:
+            raise ValueError("Inconsistent graph sizes")
+        # topic ids were only needed to build language switches.
+        db.executescript("drop table topics;")
+        # store totals so the app can check the files at startup.
+        db.execute("create table snapshot(date text, vertices integer, edges integer)")
+        db.execute("insert into snapshot values (?,?,?)", (date, bounds[-1], bases[0]))
+        db.commit()
+        return bases[0]
