@@ -45,3 +45,12 @@ struct Trace {
         ++stats.explored;
     }
 };
+
+static Path route_to(const Path &parent, Id start, Id end) {
+    Path path{end};
+    // parent links point back to the start.
+    while (path.back() != start) path.push_back(parent[path.back()]);
+    // the clicks must be shown from start to end.
+    std::reverse(path.begin(), path.end());
+    return path;
+}
