@@ -42,3 +42,14 @@ class MapData:
             # turn direction and distance into a point around the cloud center.
             self.points[low + rank, 0] = x + distance * np.cos(angle)
             self.points[low + rank, 1] = y + distance * np.sin(angle)
+
+
+def pixels(points, width, height):
+    # a point belongs to the pixel just below its coordinates on each axis.
+    x, y = np.floor(points).astype(np.int32).T
+    # skip points that fall outside the window.
+    visible = (x >= 0) & (x < width) & (y >= 0) & (y < height)
+    # use one bin per pixel to count overlapping articles.
+    density = np.bincount(y[visible] * width + x[visible], minlength=width * height)
+    # brighter pixels contain more articles.
+    return np.where(density, 34 + np.minimum(155, 26 * np.log1p(density)), 0).astype(np.uint8)
