@@ -52,3 +52,22 @@ class ArticleField(ttk.Frame):
         self.matches.configure(height=max(1, len(names)))
         self.matches.delete(0, "end")
         self.matches.insert("end", *names)
+
+    def focus_matches(self, _):
+        # open the list before selecting its first match.
+        self.open()
+        if self.matches.size():
+            self.matches.focus_set()
+            self.matches.selection_set(0)
+        # consume the key so the default binding cannot move twice.
+        return "break"
+
+    def choose(self, _):
+        # clicking empty space may leave no article selected.
+        selected = self.matches.curselection()
+        if selected:
+            # hide matches before changing the text to avoid another lookup.
+            self.matches.grid_remove()
+            self.name.set(self.matches.get(selected[0]))
+            self.title.focus_set()
+        return "break"
