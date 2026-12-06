@@ -15,3 +15,9 @@ struct Links {
     const Id *begin(Id v) const { return ids + offset[v]; }
     const Id *end(Id v) const { return ids + offset[v + 1]; }
 };
+
+// python reads these fields in this order after each search.
+struct Stats {
+    int32_t explored, length, meeting;
+    double milliseconds;
+};
