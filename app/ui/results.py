@@ -93,3 +93,9 @@ class Results(ttk.Frame):
             if not self.moves:
                 message += ", dead end"
         self.status.configure(text=message)
+
+    def move(self, event=None):
+        # only a selected row in a live race can move the player.
+        if self.trail and self.list.curselection():
+            _, article = self.moves[self.list.curselection()[0]]
+            self.visit(int(article))
