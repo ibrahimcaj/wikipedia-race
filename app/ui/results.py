@@ -60,3 +60,36 @@ class Results(ttk.Frame):
             # scroll the selected article into view even on a long route.
             self.list.selection_set(row)
             self.list.see(row)
+
+    def start_race(self, optimal, blocked):
+        # compare the player with a route under the same exclusions.
+        self.optimal, self.blocked = optimal, blocked
+        self.visit(optimal[0])
+
+    def visit(self, article):
+        # remember every visit, including a return to the same article.
+        self.trail.append(article)
+        target = self.optimal[-1]
+        finished = article == target
+        # show the current page during play and the start page at the finish.
+        source, goal = self.labels([self.trail[0] if finished else article, target])
+        # the starting page takes no clicks.
+        clicks = len(self.trail) - 1
+        unit = "click" if clicks == 1 else "clicks"
+        message = f"{clicks} {unit}, {source} → {goal}"
+        if finished:
+            # reveal the shortest route when the player reaches the target.
+            message += f", shortest route: {len(self.optimal)-1}"
+            self.rows.set(["your route", *self.labels(self.trail), "shortest route", *self.labels(self.optimal)])
+            # an empty trail stops clicks on the final comparison.
+            self.trail = []
+        else:
+            # offer only allowed links from the player's current page.
+            links = self.graph.neighbors(article, self.blocked)
+            # sort by title and keep the id for the next click.
+            self.moves = sorted(zip(self.labels(links), links))
+            self.rows.set([name for name, _ in self.moves])
+            # an empty move list means the player is stuck here.
+            if not self.moves:
+                message += ", dead end"
+        self.status.configure(text=message)
