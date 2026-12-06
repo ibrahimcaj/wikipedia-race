@@ -24,3 +24,19 @@ class Titles:
         more = self.db.execute("select title from articles where lang=? and folded<>? and instr(folded,?)>0 "
                                "order by folded,id limit ?", (lang, term, term, 5 - len(exact)))
         return [row[0] for row in exact] + [row[0] for row in more]
+
+    def find(self, lang, name):
+        # accept the spelling used in wiki links too.
+        name = name.strip().replace("_", " ")
+        # prefer the exact spelling if several titles differ only in case.
+        row = self.db.execute("select id,title from articles where lang=? and folded=? "
+                              "order by (title=?) desc, id limit 1", (lang, name.casefold(), name)).fetchone()
+        if row and row[1] == name:
+            return row[0]
+        # old names may still work.
+        alias = self.db.execute("select id from aliases where lang=? and title=?", (lang, name)).fetchone()
+        # use the redirect first, then fall back to the case-free match.
+        if alias or row:
+            return (alias or row)[0]
+        # tell the caller which edition and title failed.
+        raise ValueError(f'article not found in {lang}: {name or "(empty)"}')
