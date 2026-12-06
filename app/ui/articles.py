@@ -1,0 +1,37 @@
+"""choose a language and an article."""
+
+import tkinter as tk
+from tkinter import ttk
+
+
+class ArticleField(ttk.Frame):
+    def __init__(self, parent, titles, lang, title):
+        # share the same title picker between the start and goal fields.
+        super().__init__(parent)
+        self.titles = titles
+        # give extra width to the title and keep the language code narrow.
+        self.columnconfigure(1, weight=1)
+        # offer only editions present in this graph.
+        self.language = ttk.Combobox(self, values=sorted(titles.bounds), state="readonly", width=4)
+        self.language.set(lang)
+        self.language.grid(row=0, column=0)
+        # watch the entry text so typing can refresh the suggestions.
+        self.name = tk.StringVar(self, value=title)
+        self.title = ttk.Entry(self, textvariable=self.name)
+        self.title.grid(row=0, column=1, sticky="ew")
+        # keep the list selection when focus moves back to the entry.
+        self.matches = tk.Listbox(self, exportselection=False)
+        # open matches by mouse or move into them with the down key.
+        self.title.bind("<Button-1>", self.open)
+        self.title.bind("<Down>", self.focus_matches)
+        # a new edition or a new letter needs a fresh lookup.
+        self.language.bind("<<ComboboxSelected>>", self.open)
+        self.name.trace_add("write", self.refresh)
+        # accept the highlighted article with a click or enter.
+        self.matches.bind("<ButtonRelease-1>", self.choose)
+        self.matches.bind("<Return>", self.choose)
+        # let escape close either half of the picker.
+        for widget in (self.title, self.matches):
+            widget.bind("<Escape>", lambda _: self.matches.grid_remove())
+            # wait for focus to settle before deciding to hide the list.
+            widget.bind("<FocusOut>", lambda _: self.after_idle(self.close_if_outside))
