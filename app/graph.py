@@ -131,3 +131,10 @@ class Graph:
             stats.times = times[:stats.explored]
         # return just the article ids on the finished route.
         return result[:stats.length].tolist(), stats
+
+    def neighbors(self, article, blocked):
+        # two offsets give all the links the player can follow here.
+        offsets, ids = self.outgoing
+        links = ids[offsets[article]:offsets[article + 1]]
+        # apply the same language filter as the search.
+        return links[blocked[links] == 0]
