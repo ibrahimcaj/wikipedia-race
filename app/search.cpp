@@ -54,3 +54,56 @@ static Path route_to(const Path &parent, Id start, Id end) {
     std::reverse(path.begin(), path.end());
     return path;
 }
+
+// each layer adds one click.
+static Path shortest(Links out, Links in, int n, Id start, Id goal,
+                     const uint8_t *blocked, bool baseline, Stats &stats, const Trace &trace) {
+    // each side needs its own layer and its own record of discoveries.
+    struct Side {
+        Path layer, parent;
+        Links links;
+    };
+    // follow outgoing links from the start and incoming links from the goal.
+    Side front{{start}, Path(n, -1), out};
+    Side back{{goal}, Path(n, -1), in};
+    // a root points to itself so tracing parents stops there.
+    front.parent[start] = start;
+    back.parent[goal] = goal;
+    // an empty layer has no more pages to try.
+    while (!front.layer.empty() && !back.layer.empty()) {
+        // the smaller layer usually needs fewer reads.
+        bool reverse = !baseline && back.layer.size() < front.layer.size();
+        // ordinary bfs always scans forward. ties also go forward.
+        Side &side = reverse ? back : front;
+        Side &other = reverse ? front : back;
+        // new pages wait here until the current layer is done.
+        Path following;
+        for (Id u : side.layer) {
+            // count the article being scanned before looking at its neighbors.
+            trace.expand(u, side.parent[u], stats);
+            for (auto p = side.links.begin(u); p != side.links.end(u); ++p) {
+                Id v = *p;
+                // skip blocked pages and pages this side already knows.
+                if (blocked[v] || side.parent[v] >= 0) continue;
+                // the first parent gives a shortest way to this page.
+                side.parent[v] = u;
+                // the other side only needs to have discovered this page.
+                if (other.parent[v] >= 0) {
+                    // playback marks the shared page when both searches meet.
+                    if (!baseline) stats.meeting = v;
+                    // join both halves at the shared page.
+                    Path route = route_to(front.parent, start, v);
+                    // the back parents already point toward the goal.
+                    while (route.back() != goal) route.push_back(back.parent[route.back()]);
+                    return route;
+                }
+                // this page is one click beyond the current layer.
+                following.push_back(v);
+            }
+        }
+        // only now can the next layer become the current one.
+        side.layer.swap(following);
+    }
+    // an empty route tells the window there is no path.
+    return {};
+}
