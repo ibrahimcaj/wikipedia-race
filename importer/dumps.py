@@ -60,3 +60,8 @@ def rows(stream, table):
         match = pattern.match(line)
         if match:
             yield match.groups()
+
+
+def title(raw):
+    # undo sql escapes and show spaces as in article titles.
+    return re.sub(rb"\\(.)", rb"\1", raw).decode().replace("_", " ")
