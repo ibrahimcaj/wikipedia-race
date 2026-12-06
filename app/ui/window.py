@@ -54,3 +54,32 @@ class Window:
         # let the map span the full height of the controls.
         self.canvas = GraphView(root, graph)
         self.canvas.grid(row=0, column=2, rowspan=6, sticky="nsew")
+
+    def search(self, race=False):
+        # stop the old timer before it can overwrite a new result.
+        if self.timer is not None:
+            self.canvas.after_cancel(self.timer)
+            self.timer = None
+        # clear the last route from both the list and the map.
+        self.results.reset()
+        self.canvas.highlight([])
+        # use one exclusion mask for search and race moves.
+        languages = [lang for lang, checked in self.languages.items() if checked.get()]
+        blocked = self.graph.mask(languages)
+        # races count clicks.
+        mode = 0 if race else MODES[self.method.get()]
+        try:
+            # resolve both typed names before starting the search.
+            start, goal = self.start.selected(), self.goal.selected()
+            # save the visit order only when it will be played back.
+            route, stats = self.graph.run(start, goal, blocked, mode,
+                                          record=self.slow.get() and not race)
+        except ValueError as error:
+            # show input errors beside the controls so the user can retry.
+            self.results.status.configure(text=str(error))
+            return
+        # animate recorded visits or show the finished route right away.
+        if len(stats.visits):
+            self.play(stats, start, route, mode, lambda: self.show_result(route, stats, race, blocked))
+        else:
+            self.show_result(route, stats, race, blocked)
