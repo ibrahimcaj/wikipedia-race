@@ -20,3 +20,12 @@ def dense(mapping):
     # let a page id index directly into the table during link import.
     result[list(mapping)] = list(mapping.values())
     return result
+
+
+def lookup(index, keys):
+    # missing pages get no link.
+    valid = (keys >= 0) & (keys < len(index))
+    found = np.full(keys.shape, -1, dtype=np.int32)
+    # only valid keys can safely index this edition's table.
+    found[valid] = index[keys[valid]]
+    return found
