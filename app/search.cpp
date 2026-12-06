@@ -127,3 +127,9 @@ extern "C" Stats search_with_steps(Links out, Links in, int n, Id start, Id goal
     stats.milliseconds = trace.elapsed();
     return stats;
 }
+
+// callers can ask for visit order alone.
+extern "C" Stats search_with_trace(Links out, Links in, int n, Id start, Id goal,
+                        const uint8_t *blocked, int mode, Id *result, Id *visits) {
+    return search_with_steps(out, in, n, start, goal, blocked, mode, result, visits, nullptr, nullptr);
+}
