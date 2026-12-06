@@ -58,3 +58,9 @@ The distribution already contains the prepared graph. To collect a fresh copy of
 **Measurements.** An explored article is one whose neighbors the search starts scanning. An identical start and target needs zero expansions. The window times the C++ call's graph work and path reconstruction.
 
 Python loads `app/search.so`, the compiled copy of `app/search.cpp`. The launcher runs `make` to rebuild it when the C++ source changes.
+
+## Source and reuse
+
+The default snapshot is **2026-12-01**, with **1,496,625 articles** and **268,177,870 directed edges** in about 2.7 GiB. The importer downloads `page`, `redirect`, `linktarget`, `pagelinks` and `page_props` directly from Wikimedia. Source URLs use `https://dumps.wikimedia.org/{edition}wiki/{date}/{edition}wiki-{date}-{table}.sql.gz`. The scratch cache releases each compressed input after use. A completed graph is published locally only after both directions have been written.
+
+Credit goes to the contributors to all four Wikipedias and Wikidata. The app uses titles, link relationships and Wikidata identifiers. Wikimedia documents CC BY-SA 4.0 and, where applicable, GFDL for original Wikipedia text. Wikidata structured data is CC0. [Wikimedia licensing](https://dumps.wikimedia.org/legal.html), [Bosnian dump](https://dumps.wikimedia.org/bswiki/20261201/), [Croatian dump](https://dumps.wikimedia.org/hrwiki/20261201/), [Serbian dump](https://dumps.wikimedia.org/srwiki/20261201/), [Serbo-Croatian dump](https://dumps.wikimedia.org/shwiki/20261201/)
