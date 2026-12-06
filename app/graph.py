@@ -63,3 +63,32 @@ class Stats(c.Structure):
         for i in range(shared, len(route), stride):
             path = route[:i + stride]
             yield path, (), len(path) - 1, self.explored, self.milliseconds
+
+
+class Graph:
+    def __init__(self, folder):
+        # the catalog gives the size needed for the search arrays.
+        self.titles = Titles(folder)
+        self.size = self.titles.size
+        # backwards search needs pages that link into an article.
+        self.outgoing = self.read_links(folder, "out")
+        self.incoming = self.read_links(folder, "in")
+        # c++ reads the same arrays as python.
+        self.links = [Links(offsets.ctypes.data, ids.ctypes.data)
+                      for offsets, ids in (self.outgoing, self.incoming)]
+        # load the compiled search from beside this module.
+        self.engine = c.CDLL(str(Path(__file__).with_name("search.so"))).search_with_steps
+        # match the c++ arguments so addresses keep their full size.
+        self.engine.argtypes = [Links, Links, c.c_int, c.c_int32, c.c_int32,
+                                c.c_void_p, c.c_int, c.c_void_p, c.c_void_p, c.c_void_p, c.c_void_p]
+        self.engine.restype = Stats
+
+    def read_links(self, folder, direction):
+        prefix = Path(folder) / direction
+        # read link data as the search needs it.
+        offsets = np.memmap(prefix.with_suffix(".idx"), dtype="<u4", mode="r")
+        ids = np.memmap(prefix.with_suffix(".ids"), dtype="<u4", mode="r")
+        # the last offset must land exactly at the end of the links.
+        if len(offsets) != self.size + 1 or len(ids) != self.titles.edges or offsets[-1] != len(ids):
+            raise ValueError("incomplete graph files")
+        return offsets, ids
