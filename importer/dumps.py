@@ -47,3 +47,16 @@ def dump(lang, table, cache, date):
         # decompress as the importer reads to keep disk use small.
         with gzip.open(path, "rb") as stream:
             yield stream
+
+
+def rows(stream, table):
+    # pick the fields needed from this table.
+    pattern = re.compile(PATTERNS[table])
+    for line in stream:
+        # stop if the dump packs rows into an unsupported format.
+        if line.startswith(b"INSERT ") and not line.rstrip().endswith(b"VALUES"):
+            raise ValueError("Expected the dated Wikimedia multiline SQL format")
+        # skip headers and rows outside the chosen fields.
+        match = pattern.match(line)
+        if match:
+            yield match.groups()
