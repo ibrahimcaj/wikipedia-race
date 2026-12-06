@@ -65,3 +65,19 @@ def rows(stream, table):
 def title(raw):
     # undo sql escapes and show spaces as in article titles.
     return re.sub(rb"\\(.)", rb"\1", raw).decode().replace("_", " ")
+
+
+def link_batches(stream):
+    # read about two megabytes at a time to limit memory use.
+    while block := stream.read(2 << 20):
+        # keep the last row whole.
+        block += stream.readline()
+        # reject single-line inserts before treating the block as numbers.
+        if re.search(rb"(?m)^INSERT .* VALUES[ \t]*\(", block):
+            raise ValueError("Expected the dated Wikimedia multiline SQL format")
+        # drop non-row lines and leave whitespace between the numbers.
+        numbers = re.sub(rb"(?m)^[^(].*$", b"", block)
+        numbers = numbers.translate(bytes.maketrans(b"(),;", b"    ")).strip()
+        # each link row has a source, a namespace and a target id.
+        if numbers:
+            yield np.fromstring(numbers, sep=" ", dtype=np.int64).reshape(-1, 3)
