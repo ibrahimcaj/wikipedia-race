@@ -40,3 +40,18 @@ class Titles:
             return (alias or row)[0]
         # tell the caller which edition and title failed.
         raise ValueError(f'article not found in {lang}: {name or "(empty)"}')
+
+    def labels(self, ids):
+        labels = {}
+        # small batches fit the query limit.
+        for i in range(0, len(ids), 500):
+            # sqlite needs regular integers for the id lookups.
+            batch = [int(v) for v in ids[i:i + 500]]
+            # bind each id separately so one query can fetch many names.
+            marks = ",".join("?" for _ in batch)
+            for v, lang, name in self.db.execute(
+                    f"select id,lang,title from articles where id in ({marks})", batch):
+                # include the edition to tell same-named articles apart.
+                labels[v] = f"({lang}) {name}"
+        # return names in route order even if sqlite returns them out of order.
+        return [labels[int(v)] for v in ids]
