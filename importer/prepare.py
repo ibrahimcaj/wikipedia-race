@@ -120,3 +120,36 @@ def write_side(pairs, low, high, offsets, neighbors, base):
     ends.astype("<u4").tofile(offsets)
     # the next edition starts where this one stopped writing.
     return int(ends[-1])
+
+
+def adjacency(db, lang, low, high, work, source, files, bases):
+    # map the dump's source and target numbers to shared graph ids.
+    src, dst = (np.load(work / f"{lang}-{part}.npy") for part in ("sources", "targets"))
+    packed = array("Q")
+    # stream the pagelinks table one batch at a time.
+    with source("pagelinks") as stream:
+        for block in link_batches(stream):
+            # these two columns are ids in different lookup tables.
+            local, _, target = block.T
+            a, b = lookup(src, local), lookup(dst, target)
+            # drop missing endpoints and links that go back to the same page.
+            keep = (a >= 0) & (b >= 0) & (a != b)
+            # put the source in the upper half so sorting groups its links.
+            packed.frombytes(((a[keep].astype(np.uint64) << 32) | b[keep].astype(np.uint64)).tobytes())
+    # add a switch to matching topics outside this edition's id range.
+    packed.extend((a << 32) | b for a, b in db.execute(
+        "select a.id,b.id from topics a join topics b using(q) "
+        "where a.id>=? and a.id<? and (b.id<? or b.id>=?)", (low, high, low, high)))
+    # one number holds both page ids.
+    pairs = np.frombuffer(packed, dtype=np.uint64)
+    # language switches already go both ways.
+    bases[0] = write_side(pairs, low, high, *files[0], bases[0])
+    # reuse the same memory to build the incoming links.
+    for start in range(0, len(pairs), 1_000_000):
+        chunk = pairs[start:start + 1_000_000]
+        # only links inside this edition still need their ends swapped.
+        target = chunk.astype(np.uint32)
+        local = (target >= low) & (target < high)
+        chunk[local] = (chunk[local] << 32) | (chunk[local] >> 32)
+    # sorting again groups pages by their incoming links.
+    bases[1] = write_side(pairs, low, high, *files[1], bases[1])
