@@ -29,3 +29,67 @@ def lookup(index, keys):
     # only valid keys can safely index this edition's table.
     found[valid] = index[keys[valid]]
     return found
+
+
+def catalog(db, lang, start, work, source):
+    # keep both the wiki ids and the titles for later link lookups.
+    pages, by_title, aliases = {}, {}, {}
+    with source("page") as stream:
+        for raw_id, raw_title, redirect in rows(stream, "page"):
+            # convert dump fields into the keys used by the catalog.
+            name, local = title(raw_title), int(raw_id)
+            # redirects are extra names for a page, so save them for later.
+            if redirect == b"1":
+                aliases[local] = name
+            else:
+                # give each real page a unique id across all editions.
+                pages[local] = by_title[name] = start + len(pages)
+    # an empty page table would leave the whole edition missing.
+    if not pages:
+        raise ValueError(f"No articles in {lang} page dump")
+    # save the original spelling for display and a folded copy for search.
+    db.executemany("insert into articles values (?,?,?,?)",
+                   ((i, lang, name, name.casefold()) for name, i in by_title.items()))
+    # the link pass needs this map after the next edition is loaded.
+    np.save(work / f"{lang}-sources", dense(pages))
+    redirects = {}
+    # match a redirect's local id to the name read from the page table.
+    with source("redirect") as stream:
+        for local, target in rows(stream, "redirect"):
+            name = aliases.get(int(local))
+            # only keep redirects that belong to a known alias.
+            if name is not None:
+                redirects[name] = title(target)
+    # free the local id map before walking the redirect chains.
+    del aliases
+    resolved = []
+    for name in redirects:
+        # track names visited while following this chain.
+        target, trail = name, set()
+        # stop if redirects form a loop.
+        while target not in by_title and target in redirects and target not in trail:
+            trail.add(target)
+            target = redirects[target]
+        # only a chain ending at a known page gives a usable link.
+        if target in by_title:
+            for alias in trail:
+                # point every alias on the chain straight to the final page.
+                by_title[alias] = by_title[target]
+                resolved.append((lang, alias, by_title[target]))
+    # save resolved titles so users can search by an old name.
+    db.executemany("insert into aliases values (?,?,?)", resolved)
+    del redirects, resolved
+    # link targets use their own ids, separate from page ids.
+    with source("linktarget") as stream:
+        targets = {int(key): by_title[name] for key, raw in rows(stream, "linktarget")
+                   if (name := title(raw)) in by_title}
+    # keep the target lookup on disk until this edition's link pass.
+    np.save(work / f"{lang}-targets", dense(targets))
+    # a shared wikidata id connects editions covering the same topic.
+    with source("page_props") as stream:
+        db.executemany("insert into topics values (?,?)",
+                       ((int(q), pages[i]) for local, q in rows(stream, "page_props")
+                        if (i := int(local)) in pages))
+    # finish this catalog before assigning ids to the next edition.
+    db.commit()
+    return start + len(pages)
