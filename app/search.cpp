@@ -21,3 +21,27 @@ struct Stats {
     int32_t explored, length, meeting;
     double milliseconds;
 };
+
+struct Trace {
+    // the player needs the visit order and the way each article was reached.
+    Id *visits, *parents;
+    double *times;
+    // a steady clock measures search time even if the system clock changes.
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+
+    double elapsed() const {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    }
+
+    void expand(Id article, Id parent, Stats &stats) const {
+        // save each visit in order when playback asks for it.
+        if (visits) visits[stats.explored] = article;
+        if (parents) {
+            // the parent rebuilds this branch and the time dates this step.
+            parents[article] = parent;
+            times[stats.explored] = elapsed();
+        }
+        // count a page once scanning its links begins.
+        ++stats.explored;
+    }
+};
