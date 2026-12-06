@@ -9,3 +9,10 @@ app/search.so: app/search.cpp
 # build before python tries to load the search engine.
 run: app/search.so
 	$(PYTHON) -B -m app.ui.window
+
+# keep the long download separate from normal startup.
+prepare:
+	$(PYTHON) -B -m importer.prepare
+
+# run these commands even if a file has the same name.
+.PHONY: run prepare
