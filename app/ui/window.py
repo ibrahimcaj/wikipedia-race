@@ -83,3 +83,33 @@ class Window:
             self.play(stats, start, route, mode, lambda: self.show_result(route, stats, race, blocked))
         else:
             self.show_result(route, stats, race, blocked)
+
+    def play(self, stats, source, route, mode, finish):
+        # use the real visit order, with longer pauses for short searches.
+        frames = stats.playback(source, route)
+        delay = 450 if stats.explored <= 8 else 160
+
+        def frame():
+            # this timer has fired and can no longer be cancelled.
+            self.timer = None
+            step = next(frames, None) if self.slow.get() else None
+            # finish early if the user switches playback off.
+            if step is None:
+                finish()
+                return
+            # keep the map and the list on the same recorded visit.
+            path, toward_goal, row, explored, elapsed = step
+            self.canvas.visits = stats.visits[:explored]
+            self.canvas.current = path[row] if row < len(path) else toward_goal[0]
+            # draw each live branch in its own direction.
+            self.canvas.route = path if mode == 0 else []
+            self.canvas.backward = toward_goal
+            self.canvas.draw()
+            # use the active branch for the click count in this frame.
+            self.results.show_path(path, toward_goal, row)
+            self.show_stats(path if row < len(path) else toward_goal, explored, elapsed)
+            # let the window handle clicks before drawing the next frane.
+            self.timer = self.canvas.after(delay, frame)
+
+        # show the first visit without waiting for a timer.
+        frame()
