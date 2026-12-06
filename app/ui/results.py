@@ -31,3 +31,32 @@ class Results(ttk.Frame):
         self.trail = []
         self.path = []
         self.rows.set(())
+
+    def show_path(self, path, toward_goal=(), row=None):
+        # keep the shared part when the search changes branches.
+        shared = 0
+        limit = min(len(self.path), len(path))
+        while shared < limit and self.path[shared] == path[shared]:
+            shared += 1
+        # remove rows beyond the part this branch still shares.
+        if shared < self.list.size():
+            self.list.delete(shared, "end")
+        # look up names only for the new end of the branch.
+        if shared < len(path):
+            self.list.insert("end", *self.labels(path[shared:]))
+        # keep this path for the next frame and clear its old highlight.
+        self.path = path
+        self.list.selection_clear(0, "end")
+        if toward_goal:
+            # the blank row is the gap between the two searches.
+            self.list.insert("end", "", *self.labels(toward_goal))
+            # allow for the blank row when selecting the target side.
+            if row is not None and row >= len(path):
+                row += 1
+        # ordinary bfs ends on the target row.
+        if row is None and path:
+            row = len(path) - 1
+        if row is not None:
+            # scroll the selected article into view even on a long route.
+            self.list.selection_set(row)
+            self.list.see(row)
