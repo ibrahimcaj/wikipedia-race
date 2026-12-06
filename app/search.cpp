@@ -133,3 +133,9 @@ extern "C" Stats search_with_trace(Links out, Links in, int n, Id start, Id goal
                         const uint8_t *blocked, int mode, Id *result, Id *visits) {
     return search_with_steps(out, in, n, start, goal, blocked, mode, result, visits, nullptr, nullptr);
 }
+
+// a plain search needs no playback buffers.
+extern "C" Stats search(Links out, Links in, int n, Id start, Id goal,
+                        const uint8_t *blocked, int mode, Id *result) {
+    return search_with_trace(out, in, n, start, goal, blocked, mode, result, nullptr);
+}
