@@ -22,3 +22,28 @@ PATTERNS = {
     "linktarget": rb"\((\d+),0," + TITLE + rb"\)",
     "page_props": rb"\((\d+),'wikibase_item','Q(\d+)',",
 }
+
+
+@contextmanager
+def dump(lang, table, cache, date):
+    # keep files from different dump dates apart.
+    folder = Path(cache) / date
+    folder.mkdir(parents=True, exist_ok=True)
+    # reuse a local table if it is already available.
+    path = folder / f"{lang}-{table}.gz"
+    # close and remove a temporary download even if parsing fails.
+    with ExitStack() as stack:
+        if not path.exists():
+            # give each download its own file.
+            scratch = stack.enter_context(NamedTemporaryFile(dir=folder))
+            path = Path(scratch.name)
+            # request the same table and date for this edition.
+            url = f"{BASE}/{lang}wiki/{date}/{lang}wiki-{date}-{table}.sql.gz"
+            # identify the downloader and retry a failed transfer.
+            subprocess.run(["curl", "-fsSL", "--retry", "4", "-A",
+                            "WikipediaRace/1.0 (ETF student graph project)", "-o", path, url], check=True)
+        # show which table is being read during the long import.
+        print(f"{lang}, {table}", flush=True)
+        # decompress as the importer reads to keep disk use small.
+        with gzip.open(path, "rb") as stream:
+            yield stream
