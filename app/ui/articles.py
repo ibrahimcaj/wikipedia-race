@@ -35,3 +35,20 @@ class ArticleField(ttk.Frame):
             widget.bind("<Escape>", lambda _: self.matches.grid_remove())
             # wait for focus to settle before deciding to hide the list.
             widget.bind("<FocusOut>", lambda _: self.after_idle(self.close_if_outside))
+
+    def open(self, _=None):
+        # keep typing in the entry while the matches are visible.
+        self.title.focus_set()
+        self.matches.grid(row=1, column=1, sticky="ew")
+        self.refresh()
+
+    def refresh(self, *_):
+        # skip the lookup when the list is hidden.
+        if not self.matches.winfo_manager():
+            return
+        # use the current edition and the whole typed phrase.
+        names = self.titles.suggestions(self.language.get(), self.name.get())
+        # fit the list to the matches and replace the old rows.
+        self.matches.configure(height=max(1, len(names)))
+        self.matches.delete(0, "end")
+        self.matches.insert("end", *names)
