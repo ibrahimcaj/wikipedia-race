@@ -93,3 +93,30 @@ def catalog(db, lang, start, work, source):
     # finish this catalog before assigning ids to the next edition.
     db.commit()
     return start + len(pages)
+
+
+def write_side(pairs, low, high, offsets, neighbors, base):
+    # sorting puts duplicate links together.
+    pairs.sort()
+    # keep one count per source, including articles with no links.
+    counts = np.zeros(high - low, dtype=np.uint32)
+    # limit temporary arrays to one chunk of sorted pairs.
+    for start in range(0, len(pairs), 1_000_000):
+        chunk = pairs[start:start + 1_000_000]
+        edges = np.unique(chunk)
+        # chunks can share a duplicste link.
+        if start and edges[0] == pairs[start - 1]:
+            edges = edges[1:]
+        # the upper 32 bits identify each source for the neighbor counts.
+        sources, frequency = np.unique(edges >> 32, return_counts=True)
+        counts[sources.astype(np.int64) - low] += frequency.astype(np.uint32)
+        # write the lower 32 bits as its neighbor ids.
+        edges.astype("<u4").tofile(neighbors)
+    # running totals give the end offset of each page's links.
+    ends = base + np.cumsum(counts, dtype=np.uint64)
+    # catch overflow before shrinking offsets to four bytes.
+    if ends[-1] >= 2**32:
+        raise ValueError("Graph exceeds 32-bit edge offsets")
+    ends.astype("<u4").tofile(offsets)
+    # the next edition starts where this one stopped writing.
+    return int(ends[-1])
