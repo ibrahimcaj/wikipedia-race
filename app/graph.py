@@ -101,3 +101,33 @@ class Graph:
             low, high = self.titles.bounds[lang]
             blocked[low:high] = 1
         return blocked
+
+    def run(self, start, goal, blocked, mode=0, record=False):
+        # reject bad endpoints before c++ uses them as array indexes.
+        if not (0 <= start < self.size and 0 <= goal < self.size):
+            raise ValueError("unknown article id")
+        # both ends must be allowed for a route to exist.
+        if blocked[start] or blocked[goal]:
+            raise ValueError("a selected endpoint is excluded")
+        # the menu and the engine must agree on the method.
+        if mode not in MODES.values():
+            raise ValueError("unknown search method")
+        # a shortest path can use each page at most once.
+        result = np.empty(self.size, dtype=np.int32)
+        visits = parents = times = None
+        # only playback needs the order, parents and times.
+        if record:
+            visits = np.empty_like(result)
+            parents = np.empty_like(result)
+            times = np.empty(self.size, dtype=np.float64)
+        # missing buffers tell c++ to skip recording.
+        buffers = [arr.ctypes.data if arr is not None else None for arr in (visits, parents, times)]
+        stats = self.engine(*self.links, self.size, start, goal, blocked.ctypes.data,
+                            mode, result.ctypes.data, *buffers)
+        # only the filled part of each buffer belongs to this search.
+        stats.visits = visits[:stats.explored] if record else ()
+        if record:
+            stats.parents = parents
+            stats.times = times[:stats.explored]
+        # return just the article ids on the finished route.
+        return result[:stats.length].tolist(), stats
