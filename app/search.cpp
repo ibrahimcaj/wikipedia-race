@@ -107,3 +107,23 @@ static Path shortest(Links out, Links in, int n, Id start, Id goal,
     // an empty route tells the window there is no path.
     return {};
 }
+
+extern "C" Stats search_with_steps(Links out, Links in, int n, Id start, Id goal,
+                        const uint8_t *blocked, int mode, Id *result, Id *visits,
+                        Id *parents, double *times) {
+    // start timing here so playback delays never count.
+    Trace trace{visits, parents, times};
+    Stats stats{};
+    // minus one means there is no meeting article to highlight.
+    stats.meeting = -1;
+    Path route;
+    // matching endpoints need zero clicks and zero expansions.
+    if (start == goal) route = {start};
+    else route = shortest(out, in, n, start, goal, blocked, mode == 1, stats, trace);
+    // python owns the space for the finished route.
+    std::copy(route.begin(), route.end(), result);
+    stats.length = static_cast<int>(route.size());
+    // include the time spent joining the two halves.
+    stats.milliseconds = trace.elapsed();
+    return stats;
+}
