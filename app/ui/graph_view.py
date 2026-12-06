@@ -64,3 +64,13 @@ class GraphView(tk.Canvas):
         self.shades = pixels(self.points, w, h).reshape(h, w)
         self.image = photo(self.shades)
         self.draw()
+
+    def highlight(self, route, row=None):
+        # split at the meeting row so each side can draw its own path.
+        self.route = route if row is None else route[:row + 1]
+        self.backward = () if row is None else route[row:]
+        # discard marks from the previous search or click.
+        self.visits = ()
+        self.current = None if row is None else route[row]
+        self.selected = None
+        self.draw()
