@@ -50,3 +50,11 @@ The distribution already contains the prepared graph. To collect a fresh copy of
 **Redirects.** A local redirect to another main-namespace article costs zero extra clicks. Redirect titles are searchable aliases and links through a chain go to the final article. A fragment points to its article. Missing targets, redirect cycles, non-article namespaces and interwiki redirects are discarded.
 
 **Storage.** IDs are consecutive integers. For each direction, one flat array holds the neighbor IDs and another holds their starting positions. The neighbors of article `v` occupy positions `offset[v]` through `offset[v+1] - 1`. The app memory-maps both directions read-only. The operating system reads file pages on demand and can reuse recently accessed pages. Each search traverses these arrays afresh. The title database is used for display and selection.
+
+**Search.** Ordinary BFS visits articles in increasing distance from the start. Bidirectional BFS follows outgoing links from the start and incoming links from the goal. Each iteration expands the smaller frontier. The first meeting yields a shortest route because both frontiers advance one full depth at a time. Parent IDs reconstruct the route. The worst case for either method is O(V + E) time and O(V) search memory.
+
+**Extras.** Language exclusions skip all pages in the selected editions. A manual race uses the same outgoing links and exclusions as the optimal route and compares click counts when the player finishes.
+
+**Measurements.** An explored article is one whose neighbors the search starts scanning. An identical start and target needs zero expansions. The window times the C++ call's graph work and path reconstruction.
+
+Python loads `app/search.so`, the compiled copy of `app/search.cpp`. The launcher runs `make` to rebuild it when the C++ source changes.
