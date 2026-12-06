@@ -130,3 +130,17 @@ class Window:
         # the results list selects the target if there is no meeting row.
         else:
             self.results.show_path(route, row=row)
+
+
+if __name__ == "__main__":
+    try:
+        # allow a different snapshot folder on the command line.
+        graph = Graph(sys.argv[1] if len(sys.argv) > 1 else ROOT / "data")
+    except (OSError, ValueError, MemoryError, sqlite3.Error) as error:
+        # stop before opening a window if the graph cannot be read.
+        sys.exit(f"could not load the graph or search engine. {error}")
+    root = tk.Tk()
+    window = Window(root, graph)
+    # wait for the first window layout before running the demo search.
+    root.after_idle(window.search)
+    root.mainloop()
