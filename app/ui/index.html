@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>wikipedia race</title>
+<link rel="stylesheet" href="style.css">
+<form id="controls">
+  <div class="field" id="from">
+    <label>from</label><select></select><input autocomplete="off" value="Sarajevo"><ul hidden></ul>
+  </div>
+  <div class="field" id="to">
+    <label>to</label><select></select><input autocomplete="off" value="Zagreb"><ul hidden></ul>
+  </div>
+  <div class="field"><label>method</label><select id="method"></select></div>
+  <div id="exclude">exclude languages</div>
+  <label><input type="checkbox" id="slow"> slow playback</label>
+  <button>search</button>
+  <button type="button" id="race">race</button>
+  <button type="button" id="play" disabled>play route</button>
+  <div id="selected"></div>
+  <div id="status"></div>
+  <div id="note"></div>
+  <select id="list" size="2"></select>
+</form>
+<div id="map"><canvas></canvas></div>
+<iframe id="wiki" title="wikipedia"></iframe>
+<script type="module" src="app.js"></script>
+</html>

@@ -1,0 +1,16 @@
+body { display: flex; height: 100vh; margin: 0; font: 13px system-ui; }
+#controls { display: flex; flex-direction: column; gap: 6px; width: 270px; flex: none; padding: 8px; box-sizing: border-box; }
+.field { display: grid; grid-template-columns: 45px auto 1fr; gap: 4px; position: relative; }
+.field input { min-width: 0; }
+#method { grid-column: 2 / 4; }
+/* suggestions float so they never push the buttons away. */
+.field ul { position: absolute; top: 100%; left: 45px; right: 0; z-index: 1; margin: 0; padding: 0; list-style: none; background: white; border: 1px solid gray; }
+.field li { padding: 3px 6px; cursor: pointer; }
+.field li:hover { background: #ddd; }
+#controls label { white-space: nowrap; }
+#list { flex: 1; min-height: 0; }
+#note { color: #a00; }
+/* the map can be dragged narrower to give wikipedia more room. */
+#map { width: 32%; min-width: 150px; max-width: 70%; flex: none; resize: horizontal; overflow: hidden; background: black; }
+#map canvas { display: block; }
+#wiki { flex: 1; min-width: 0; border: 0; background: white; }

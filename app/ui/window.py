@@ -1,136 +1,13 @@
-"""select two articles and start a search or race."""
+"""open the race in a desktop window."""
 
 import sqlite3
 import sys
-import tkinter as tk
-from tkinter import ttk
+from threading import Thread
 
-from .articles import ArticleField
-from .graph_view import GraphView
-from ..graph import Graph, MODES, ROOT
-from .results import Results
+import webview
 
-
-class Window:
-    def __init__(self, root, graph):
-        # share the graph and keep the pending playback timer.
-        self.graph = graph
-        self.timer = None
-        # start with a fast search unless playback is requested.
-        self.slow = tk.BooleanVar(value=False)
-        root.title("wikipedia race")
-        # give spare window space to the map and results.
-        root.columnconfigure(2, weight=1)
-        root.rowconfigure(6, weight=1)
-
-        # fill both endpoints so the first search is ready to run.
-        self.start = ArticleField(root, graph.titles, "bs", "Sarajevo")
-        self.goal = ArticleField(root, graph.titles, "hr", "Zagreb")
-        # start with bidirectional bfs for the default search.
-        self.method = ttk.Combobox(root, values=tuple(MODES), state="readonly")
-        self.method.current(0)
-        filters = ttk.Frame(root)
-        # one checkbox per edition lets the player block a whole language.
-        self.languages = {lang: tk.BooleanVar() for lang in graph.titles.bounds}
-        for lang, enabled in self.languages.items():
-            ttk.Checkbutton(filters, text=lang, variable=enabled).pack(side="left")
-        # line up the field labels with their controls.
-        for row, (label, control) in enumerate((("from", self.start), ("to", self.goal),
-                                                ("method", self.method), ("exclude languages", filters))):
-            ttk.Label(root, text=label).grid(row=row, column=0, sticky="w")
-            control.grid(row=row, column=1, sticky="ew")
-
-        # keep the two actions together under the input fields.
-        actions = ttk.Frame(root)
-        actions.grid(row=4, columnspan=2, sticky="w")
-        ttk.Checkbutton(actions, text="slow playback", variable=self.slow).pack(anchor="w")
-        # race and search use the same endpoints and exclusions.
-        ttk.Button(actions, text="search", command=self.search).pack(fill="x")
-        ttk.Button(actions, text="race", command=lambda: self.search(race=True)).pack(fill="x")
-        # leave room for the route or the player's next moves.
-        self.results = Results(root, graph)
-        self.results.grid(row=6, columnspan=2, sticky="nsew")
-
-        # let the map span the full height of the controls.
-        self.canvas = GraphView(root, graph)
-        # give the clicked title its own row below race.
-        ttk.Label(root, textvariable=self.canvas.selected_title, wraplength=330).grid(row=5, columnspan=2, sticky="w")
-        self.canvas.grid(row=0, column=2, rowspan=7, sticky="nsew")
-
-    def search(self, race=False):
-        # stop the old timer before it can overwrite a new result.
-        if self.timer is not None:
-            self.canvas.after_cancel(self.timer)
-            self.timer = None
-        # clear the last route from both the list and the map.
-        self.results.reset()
-        self.canvas.highlight([])
-        # use one exclusion mask for search and race moves.
-        languages = [lang for lang, checked in self.languages.items() if checked.get()]
-        blocked = self.graph.mask(languages)
-        mode = 0 if race else MODES[self.method.get()]
-        record = self.slow.get() and not race
-        try:
-            start = self.start.selected()
-            goal = self.goal.selected()
-            route, stats = self.graph.run(start, goal, blocked, mode, record)
-        except ValueError as error:
-            self.results.status.configure(text=str(error))
-            return
-        if len(stats.visits):
-            self.play(stats, start, route, lambda: self.show_result(route, stats, race, blocked))
-        else:
-            self.show_result(route, stats, race, blocked)
-
-    def play(self, stats, source, route, finish):
-        # use the real visit order, with longer pauses for short searches.
-        frames = stats.playback(source, route)
-        delay = 450 if stats.explored <= 8 else 160
-
-        def frame():
-            # this timer has fired and can no longer be cancelled.
-            self.timer = None
-            step = next(frames, None) if self.slow.get() else None
-            # finish early if the user switches playback off.
-            if step is None:
-                finish()
-                return
-            # keep the map and the list on the same recorded visit.
-            path, toward_goal, row, explored, elapsed = step
-            self.draw_step(path, toward_goal, row, stats.visits[:explored], explored, elapsed)
-            # let the window handle clicks before drawing the next frane.
-            self.timer = self.canvas.after(delay, frame)
-
-        # show the first visit without waiting for a timer.
-        frame()
-
-    def draw_step(self, path, toward_goal, row, visits, explored, elapsed):
-        # use the same branch for the line, the ring and the selected list row.
-        self.canvas.visits = visits
-        self.canvas.current = path[row] if row < len(path) else toward_goal[0]
-        self.canvas.route = path
-        self.canvas.backward = toward_goal
-        self.canvas.draw()
-        self.results.show_path(path, toward_goal, row)
-        self.show_stats(path if row < len(path) else toward_goal, explored, elapsed)
-
-    def show_stats(self, route, explored, milliseconds):
-        # count links between pages, including zero for a single page.
-        summary = f"{len(route)-1} clicks" if route else "no path exists with these settings"
-        self.results.status.configure(text=f"{summary}, {explored:,} explored, {milliseconds:.2f} ms")
-
-    def show_result(self, route, stats, race, blocked):
-        self.show_stats(route, stats.explored, stats.milliseconds)
-        # highlight the meeting page only in search results.
-        row = route.index(stats.meeting) if stats.meeting >= 0 and not race else None
-        # keep the solution hidden while the player races.
-        self.canvas.highlight([] if race else route, row if self.slow.get() else None)
-        if race and route:
-            self.results.start_race(route, blocked)
-        # the results list selects the target if there is no meeting row.
-        else:
-            self.results.show_path(route, row=row)
-
+from ..graph import Graph, ROOT
+from .server import serve
 
 if __name__ == "__main__":
     try:
@@ -139,8 +16,8 @@ if __name__ == "__main__":
     except (OSError, ValueError, MemoryError, sqlite3.Error) as error:
         # stop before opening a window if the graph cannot be read.
         sys.exit(f"could not load the graph or search engine. {error}")
-    root = tk.Tk()
-    window = Window(root, graph)
-    # wait for the first window layout before running the demo search.
-    root.after_idle(window.search)
-    root.mainloop()
+    server = serve(graph)
+    # macos needs the main thread for the window.
+    Thread(target=server.serve_forever, daemon=True).start()
+    webview.create_window("wikipedia race", f"http://127.0.0.1:{server.server_port}", width=1500, height=900)
+    webview.start()

@@ -7,7 +7,9 @@ from pathlib import Path
 class Titles:
     def __init__(self, folder):
         # open read-only so searches cannot change the catalog.
-        self.db = sqlite3.connect((Path(folder).resolve() / "titles.db").as_uri() + "?mode=ro", uri=True)
+        self.db = sqlite3.connect((Path(folder).resolve() / "titles.db").as_uri() + "?mode=ro", uri=True,
+                                  # the server answers each request in its own thread.
+                                  check_same_thread=False)
         # use the snapshot totals to check the graph files.
         self.size, self.edges = self.db.execute("select vertices, edges from snapshot").fetchone()
         # keep the end just past the last id for easy slicing.
@@ -41,17 +43,23 @@ class Titles:
         # tell the caller which edition and title failed.
         raise ValueError(f'article not found in {lang}: {name or "(empty)"}')
 
-    def labels(self, ids):
-        labels = {}
+    def aliases(self, article):
+        # a page may link to an old name of the next article.
+        return [row[0] for row in self.db.execute("select title from aliases where id=?", (article,))]
+
+    def articles(self, ids):
+        # sqlite needs regular integers for the id lookups.
+        ids = [int(v) for v in ids]
+        found = {}
         # small batches fit the query limit.
         for i in range(0, len(ids), 500):
-            # sqlite needs regular integers for the id lookups.
-            batch = [int(v) for v in ids[i:i + 500]]
-            # bind each id separately so one query can fetch many names.
+            batch = ids[i:i + 500]
             marks = ",".join("?" for _ in batch)
-            for v, lang, name in self.db.execute(
-                    f"select id,lang,title from articles where id in ({marks})", batch):
-                # include the edition to tell same-named articles apart.
-                labels[v] = f"({lang}) {name}"
-        # return names in route order even if sqlite returns them out of order.
-        return [labels[int(v)] for v in ids]
+            for row in self.db.execute(f"select id,lang,title from articles where id in ({marks})", batch):
+                found[row[0]] = row
+        # sqlite returns rows out of order, but a route needs its own order.
+        return [found[v] for v in ids]
+
+    def labels(self, ids):
+        # include the edition to tell same-named articles apart.
+        return [f"({lang}) {title}" for _, lang, title in self.articles(ids)]

@@ -8,25 +8,29 @@ The black canvas shows the entire graph. Each cloud is labeled at its center wit
 
 Turn on **slow playback** before pressing **search** to watch articles light up in the order the algorithm expanded them. The map ring and the highlighted list row mark the same article. At each frame the list shows the current branch in link order, and the status shows its clicks, the number explored so far, and the C++ time at that expansion. The list always starts at the chosen source. When bidirectional BFS works backward, the list also shows the articles reached from the target. A solid line follows the current branch from the start. A dashed line follows the current branch backward from the target. A blank row separates the branches until they join. The finished list highlights the shared article and the map circles it. Large searches show several expansions per frame. Turn the option off to skip to the result. The displayed time measures the C++ search and excludes playback.
 
+The Wikipedia pane plays the finished route. It opens each article, scrolls to the link that leads to the next one, highlights it and moves on. A language switch opens the language menu. **pause** and **play route** control the playback, and a double-click on a row starts from that article. In a race, click links in the pane or double-click them in the list. Drag the bottom right corner of the map to resize the pane.
+
+The pane shows live pages from Wikipedia with its own layout and styles. A local server saves each page, style and viewed picture in `.cache/wiki`, so a route that was played once also works offline. Delete that folder to get fresh pages. Wikipedia's scripts are switched off, so its search and banners do not work. A live page can differ from the dated graph, and the window says when a link is missing.
+
 On this Mac, the project, graph, downloads and build files live in `~/Development/wikipedia-race`. Double-click **Wikipedia Race.command** or run `make run` in this folder. The window starts with Bosnian **Sarajevo** and Croatian **Zagreb**. Exclude a language, or choose **race** and follow the outgoing links yourself.
 
 ## Run on another laptop
 
-For a defense on your own Mac, open the project folder and double-click **Wikipedia Race.command**. The app can search and run races offline.
+For a defense on your own Mac, open the project folder and double-click **Wikipedia Race.command**. The app can search and race offline with the list. The Wikipedia pane needs internet for pages that were not opened before, so play your demo routes once in advance.
 
 For a second Mac or a little-endian Linux laptop, take **wikipedia-race-desktop.tar.gz** on an external drive. It includes the source, launcher, SQLite catalog and both directions of the graph. Allow about 3 GiB of free space for the extracted folder, in addition to the archive.
 
 1. Extract the archive on the external drive. Open a terminal in the extracted `wikipedia-race` folder.
-2. Install Python with Tk, a C++17 compiler and Make. On macOS, the Python installer from python.org includes Tk. Apple supplies the compiler and Make through `xcode-select --install`. On Ubuntu, the packages are `python3-venv python3-tk build-essential`. The steps below were tested on macOS with Python 3.12.
-3. Run the following once from the extracted folder. The Python environment, package and compiled library stay in that folder. The NumPy install needs internet access.
+2. Install Python, a C++17 compiler and Make. Apple supplies the compiler and Make through `xcode-select --install`. On Ubuntu, the packages are `python3-venv build-essential`, and pywebview also needs its [GTK or Qt packages](https://pywebview.flowrl.com/guide/installation.html). The steps below were tested on macOS with Python 3.12.
+3. Run the following once from the extracted folder. The Python environment, package and compiled library stay in that folder. The package install needs internet access.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-cache-dir numpy
+.venv/bin/python -m pip install --no-cache-dir numpy pywebview
 make run
 ```
 
-After setup, use `make run` or double-click the Mac launcher. To check the installation, search from Bosnian **Sarajevo** to Croatian **Zagreb**. Both methods should report **2 clicks**. [Python environments](https://docs.python.org/3/library/venv.html) · [Tk setup check](https://docs.python.org/3/library/tkinter.html) · [Apple command-line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
+After setup, use `make run` or double-click the Mac launcher. To check the installation, search from Bosnian **Sarajevo** to Croatian **Zagreb**. Both methods should report **2 clicks**. [Python environments](https://docs.python.org/3/library/venv.html) · [Apple command-line tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)
 
 ### Build a new snapshot
 
@@ -42,10 +46,11 @@ Two BFS searches measure distances to and from a hub. A route through that hub g
 
 | Folder | Contents |
 |---|---|
-| `app/ui/window.py` | Starts the app and handles Search and Race. |
-| `app/ui/articles.py` | Choose a language and article. |
-| `app/map_data.py` and `app/ui/graph_view.py` | Position all articles and draw the interactive map. |
-| `app/ui/results.py` | Show a route or follow links in a race. Scroll through long routes. |
+| `app/ui/window.py` | Opens the desktop window. |
+| `app/ui/server.py` | Answers the window's requests on this computer. |
+| `app/ui/index.html`, `style.css` and `app.js` | Controls, search, playback and race. |
+| `app/map_data.py` and `app/ui/map.js` | Position all articles and draw the interactive map. |
+| `app/wiki.py` and `app/ui/wiki.js` | Save Wikipedia pages, show them and scroll to the next link. |
 | `app/titles.py` | Look up names, languages and redirects in SQLite. |
 | `app/graph.py` and `app/search.cpp` | Load the link arrays and run the C++ searches. |
 | `importer/` | Wikimedia downloads, parsing and graph construction. |
