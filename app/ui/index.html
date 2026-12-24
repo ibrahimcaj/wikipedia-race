@@ -4,26 +4,21 @@
 <title>wikipedia race</title>
 <link rel="stylesheet" href="style.css">
 <form id="controls">
-  <div class="field" id="from">
-    <label>from</label><select name="from_lang"></select>
-    <input name="from_title" autocomplete="off" value="Sarajevo"><ul hidden></ul>
-  </div>
-  <div class="field" id="to">
-    <label>to</label><select name="to_lang"></select>
-    <input name="to_title" autocomplete="off" value="Zagreb"><ul hidden></ul>
-  </div>
-  <div class="field"><label>method</label><select id="method" name="method"></select></div>
+  <div>from <select name="from_lang"></select> <input name="from_title" value="Sarajevo" autocomplete="off"><ul></ul></div>
+  <div>to <select name="to_lang"></select> <input name="to_title" value="Zagreb" autocomplete="off"><ul></ul></div>
+  <div>method <select name="method" id="method"></select></div>
   <div id="exclude">exclude languages</div>
-  <label><input type="checkbox" id="slow"> slow playback</label>
+  <label><input type="checkbox" name="slow" id="slow"> slow playback</label>
   <button>search</button>
   <button type="button" id="race">race</button>
-  <button type="button" id="play" disabled>play route</button>
+  <button type="button" id="pause">pause</button>
+  <button type="button" id="play">play</button>
   <div id="selected"></div>
   <div id="status"></div>
   <div id="note"></div>
   <select id="list" size="2"></select>
 </form>
-<div id="map"><canvas></canvas></div>
-<div id="wiki"><iframe title="wikipedia"></iframe><iframe title="wikipedia"></iframe></div>
+<div id="map"><canvas width="1080" height="850"></canvas></div>
+<div id="wiki"><iframe></iframe><iframe></iframe></div>
 <script type="module" src="app.js"></script>
 </html>

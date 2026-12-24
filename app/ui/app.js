@@ -1,234 +1,149 @@
 // connect the buttons, the map and wikioedia.
-import { showMarks, startMap } from './map.js';
-import { download, openPage, pointAt, prepare, sleep } from './wiki.js';
+import { draw, drawLinks, startMap } from './map.js';
+import { load, pointAt, show, sleep } from './wiki.js';
 
 const $ = id => document.getElementById(id);
 const list = $('list');
-let route = [], position = 0, race = null, marks = {};
+let result, position = 0, onRow;
 // every new action adds one, so the old one knows to stpp.
 let run = 0;
 
-const article = ([id, lang, title]) => ({ id, lang, title });
-const label = ({ lang, title }) => `(${lang}) ${title}`;
-const ids = pages => pages.map(page => page.id);
-const clicks = count => `${count} ${count === 1 ? 'click' : 'clicks'}`;
-const excluded = () => [...document.querySelectorAll('#exclude input:checked')].map(box => box.value).join(' ');
-// same speed as the search playbsck.
-const pace = () => $('slow').checked ? 450 : 160;
-const note = text => $('note').textContent = text;
-
-async function get(name, query) {
-  const answer = await fetch(`/api/${name}?${new URLSearchParams(query)}`);
-  if (answer.ok) return answer.json();
-  note(await answer.text());
+// a stopped action waits here Forever.
+async function wait(promise) {
+  const mine = run;
+  const value = await promise;
+  return mine === run ? value : new Promise(() => {});
 }
 
-function mark(next) {
-  marks = next;
-  showMarks(marks);
+async function get(name) {
+  const answer = await fetch(`/api/${name}`);
+  const text = await answer.text();
+  $('note').textContent = answer.ok ? '' : text;
+  return JSON.parse(text);
 }
 
-function rows(names, selected = -1) {
+const settings = () => new URLSearchParams(new FormData($('controls')));
+const pause = () => sleep($('slow').checked ? 450 : 160);
+const labels = ids => ids.map(id => result.pages[id].label);
+
+function rows(names, selected) {
   list.replaceChildren(...names.map(name => new Option(name)));
   list.selectedIndex = selected;
-  list.options[selected]?.scrollIntoView({ block: 'nearest' });
 }
 
-function stop() {
-  $('play').textContent = 'play route';
-  note('');
-  return ++run;
+function status(path, explored, time) {
+  const clicks = path.length ? `${path.length - 1} clicks` : 'no path exists with these settings';
+  $('status').textContent = `${clicks}, ${explored} explored, ${time.toFixed(2)} ms`;
 }
 
-// the title box with its suggestuons.
-function field(box, lang) {
-  const [select, input, menu] = ['select', 'input', 'ul'].map(name => box.querySelector(name));
-  select.value = lang;
-  select.onchange = () => input.focus();
-  input.onblur = () => menu.hidden = true;
-  input.onkeydown = event => event.key === 'Escape' && input.blur();
-  input.onfocus = input.oninput = async () => {
-    const text = input.value;
-    const names = await get('suggest', { lang: select.value, text }) || [];
-    // you may have typed more or left alresdy.
-    if (text !== input.value || document.activeElement !== input) return;
-    menu.replaceChildren(...names.map(name => {
-      const row = document.createElement('li');
-      row.textContent = name;
-      row.onmousedown = () => input.value = name;
-      return row;
-    }));
-    menu.hidden = !names.length;
-  };
-}
-
-async function search(racing) {
-  const mine = stop();
-  route = [];
-  race = null;
+async function search() {
+  run++;
+  result = await wait(get(`search?${settings()}`));
   rows([]);
-  mark({});
-  $('play').disabled = true;
-  $('selected').textContent = $('status').textContent = '';
-  const slow = $('slow').checked && !racing ? 1 : '';
-  const exclude = excluded();
-  const result = await get('search', { ...Object.fromEntries(new FormData($('controls'))), exclude, slow });
-  if (!result || mine !== run) return;
-  const pages = Object.fromEntries(result.articles.map(row => [row[0], article(row)]));
-  if (slow) await playSearch(result, pages, mine);
-  if (mine !== run) return;
-  note('');
-  showStats(result.route, result.explored, result.milliseconds);
-  const found = result.route.map(id => pages[id]);
-  if (!found.length) return;
-  if (racing) {
-    race = { best: found, trail: [], moves: [], exclude };
-    return visit(found[0]);
-  }
-  route = found;
-  rows(route.map(label));
-  $('play').disabled = false;
-  walk(0);
+  status(result.route, result.explored, result.time);
+  // the route is at the end of the stepd.
+  onRow = row => play(result.steps.length - result.route.length + row);
+  play(0);
 }
 
-function showStats(path, explored, time) {
-  const length = path.length ? clicks(path.length - 1) : 'no path exists with these settings';
-  $('status').textContent = `${length}, ${explored.toLocaleString('en')} explored, ${time.toFixed(2)} ms`;
-}
-
-// show every article while the search tests iy.
-async function playSearch({ frames, visits, explored: total }, pages, mine) {
-  const order = new Int32Array(Uint8Array.from(atob(visits), letter => letter.charCodeAt(0)).buffer);
-  const tested = frames.map(([path, backward, row]) => pages[path[row] ?? backward[0]]);
-  for (const [step, [path, backward, row, explored, time]] of frames.entries()) {
-    if (!$('slow').checked) return;
-    const forward = row < path.length;
-    mark({ route: path, backward, visits: order.subarray(0, explored), current: tested[step].id });
+// show the steps one by onr.
+async function play(from) {
+  run++;
+  const { steps, pages, visits, route } = result;
+  const page = i => pages[[...steps[i][0], ...steps[i][1]][steps[i][2]]];
+  let ready = load(page(from));
+  for (position = from; position < steps.length; position++) {
+    const [path, back, row, explored, time] = steps[position];
+    await wait(ready);
+    show(browse);
+    const last = position + 1 === steps.length;
+    if (!last) ready = load(page(position + 1));
+    // get one more page early so it dont wait for the internrt.
+    if (position + 5 < steps.length) fetch(page(position + 5).url);
+    const onRoute = position >= steps.length - route.length;
+    draw(path, back, onRoute ? [] : visits.slice(0, explored), page(position).id);
     // the empty row splits the two sidws.
-    const names = [path, backward].map(side => side.map(id => label(pages[id])));
-    rows(backward.length ? [...names[0], '', ...names[1]] : names[0], forward ? row : row + 1);
-    showStats(forward ? path : backward, explored, time);
-    if (tested[step] !== tested[step - 1]) {
-      tested.slice(step + 1, step + 7).forEach(download);
-      // dont wait more than 3 seconds for one pagr.
-      const opened = await Promise.race([openPage(tested[step], () => {}), sleep(3000)]);
-      if (mine !== run) return;
-      note(opened ? '' : 'this page could not be loaded');
-      if (tested[step + 1]) prepare(tested[step + 1]);
-    }
-    await sleep(total <= 8 ? 450 : 160);
-    if (mine !== run) return;
+    rows([...labels(path), '', ...labels(back)], row < path.length ? row : row + 1);
+    status(row < path.length ? path : back, explored, time);
+    if (onRoute) status(route, explored, time);
+    if (onRoute && !last) await wait(pointAt(page(position + 1), $('slow').checked));
+    await wait(onRoute ? pause() : sleep(160));
   }
-}
-
-// go over the finished route page by psge.
-async function walk(start) {
-  const mine = stop();
-  $('play').textContent = 'pause';
-  for (position = start; position < route.length; position++) {
-    const page = route[position], next = route[position + 1];
-    list.selectedIndex = position;
-    mark({ route: ids(route), current: page.id });
-    const opened = await openPage(page, browse);
-    if (mine !== run) return;
-    note(opened ? '' : 'this page could not be loaded');
-    if (!next) break;
-    // load the next pages Early.
-    prepare(next);
-    route.slice(position + 2, position + 6).forEach(download);
-    if (opened && !await pointAt(next, pace()) && mine === run) note('this link is no longer on the live page');
-    await sleep(pace());
-    if (mine !== run) return;
-  }
-  position = 0;
-  $('play').textContent = 'play route';
+  position = steps.length - route.length;
 }
 
 // a click on a link when there is no racr.
-async function browse(target) {
-  const mine = stop();
-  const id = await get('find', target);
-  if (id != null && mine === run) openPage(target, browse);
+async function browse(path) {
+  run++;
+  const page = await wait(get(`find${path}`));
+  await wait(load(page));
+  show(browse);
 }
 
-// one move in the rsce.
-async function visit(page) {
-  const mine = stop();
-  const { best, trail, exclude } = race;
-  const goal = best.at(-1);
-  trail.push(page);
-  race.moves = [];
-  rows([]);
-  mark({ route: ids(trail), current: page.id });
-  const score = clicks(trail.length - 1);
-  if (page.id === goal.id) {
-    $('status').textContent = `${score}, ${label(trail[0])} → ${label(goal)}, shortest route: ${best.length - 1}`;
-    rows(['your route', ...trail.map(label), 'shortest route', ...best.map(label)]);
-    race = null;
-    return openPage(page, browse);
+async function race() {
+  run++;
+  result = await wait(get(`search?${settings()}`));
+  const best = result.route, goal = best.at(-1), trail = [];
+  if (best.length) visit(result.pages[best[0]]);
+
+  // one move in the rsce.
+  async function visit(page) {
+    run++;
+    trail.push(page);
+    rows([]);
+    draw(trail.map(page => page.id), [], [], page.id);
+    $('status').textContent = `${trail.length - 1} clicks, ${page.label} → ${result.pages[goal].label}`;
+    const { links } = await wait(get(`links/${page.id}?${settings()}`));
+    if (page.id === goal) {
+      $('status').textContent += `, shortest route: ${best.length - 1}`;
+      rows(['your route', ...trail.map(page => page.label), 'shortest route', ...labels(best)]);
+      onRow = () => {};
+    } else {
+      rows(links.map(link => link.label));
+      onRow = async row => {
+        await wait(pointAt(links[row], $('slow').checked));
+        await wait(pause());
+        visit(links[row]);
+      };
+    }
+    await wait(load(page));
+    show(async path => {
+      const next = await wait(get(`find${path}`));
+      if (page.id !== goal && links.some(link => link.id === next.id)) visit(next);
+      else $('note').textContent = 'this link is not in the graph';
+    });
   }
-  $('status').textContent = `${score}, ${label(page)} → ${label(goal)}`;
-  openPage(page, follow).then(opened => {
-    if (!opened && mine === run) note('this page could not be loaded, use the list');
-  });
-  const { links } = await get('links', { id: page.id, exclude });
-  if (mine !== run) return;
-  race.moves = links.map(article).sort((a, b) => label(a).localeCompare(label(b)));
-  rows(race.moves.map(label));
-  if (!links.length) $('status').textContent += ', dead end';
-}
-
-// a click on a link in thr race.
-async function follow(target) {
-  const mine = run;
-  const id = await get('find', target);
-  if (id == null || mine !== run) return;
-  const move = race.moves.find(page => page.id === id);
-  if (move) visit(move);
-  else note('this link is not in the graph or its language is excluded');
-}
-
-// a double click on a row in the lisr.
-async function choose() {
-  const row = list.selectedIndex;
-  if (!race) return route[row] && walk(row);
-  const move = race.moves[row];
-  if (!move) return;
-  const mine = stop();
-  prepare(move);
-  if (await pointAt(move, pace())) await sleep(pace());
-  if (mine === run) visit(move);
 }
 
 // a click on the mao.
 async function pick(id) {
-  $('selected').textContent = '';
-  if (id === null) return showMarks(marks);
-  const { article: page, links } = await get('links', { id });
-  $('selected').textContent = `${label(article(page))} (${links.length})`;
-  showMarks({ ...marks, picked: id, links: links.map(([link]) => link) });
+  const { page, links } = await get(`links/${id}`);
+  $('selected').textContent = `${page.label} (${links.length})`;
+  drawLinks(id, links.map(link => link.id));
 }
 
 const { methods, editions } = await get('setup');
-for (const lang in editions) {
-  for (const box of ['from', 'to']) $(box).querySelector('select').add(new Option(lang));
-  $('exclude').insertAdjacentHTML('beforeend', ` <label><input type="checkbox" value="${lang}"> ${lang}</label>`);
+$('method').append(...methods.map(name => new Option(name)));
+for (const lang in editions) $('exclude').insertAdjacentHTML('beforeend', ` <input type="checkbox" name="exclude" value="${lang}">${lang}`);
+for (const [box, start] of [['from', 'bs'], ['to', 'hr']]) {
+  const [select, input] = [$('controls')[`${box}_lang`], $('controls')[`${box}_title`]];
+  const menu = input.nextElementSibling;
+  select.append(...Object.keys(editions).map(lang => new Option(lang)));
+  select.value = start;
+  input.onfocus = input.oninput = async () => {
+    const { names } = await get(`suggest?${new URLSearchParams({ lang: select.value, text: input.value })}`);
+    menu.replaceChildren(...names.map(name => Object.assign(document.createElement('li'), { textContent: name })));
+  };
+  menu.onmousedown = event => input.value = event.target.textContent;
 }
-methods.forEach(name => $('method').add(new Option(name)));
-field($('from'), 'bs');
-field($('to'), 'hr');
 startMap(new Float32Array(await (await fetch('/api/points')).arrayBuffer()), editions, pick);
 
 $('controls').onsubmit = event => {
   event.preventDefault();
-  search(false);
+  search();
 };
-$('race').onclick = () => search(true);
-$('play').onclick = () => $('play').textContent === 'pause' ? stop() : walk(position);
-list.ondblclick = choose;
-list.onkeydown = event => {
-  if (event.key !== 'Enter') return;
-  event.preventDefault();
-  choose();
-};
-search(false);
+$('race').onclick = race;
+$('pause').onclick = () => run++;
+$('play').onclick = () => play(position);
+list.ondblclick = () => onRow(list.selectedIndex);
+search();

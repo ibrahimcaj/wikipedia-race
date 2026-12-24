@@ -8,9 +8,9 @@ The black canvas shows the entire graph. Each cloud is labeled at its center wit
 
 Turn on **slow playback** before pressing **search** to watch articles light up in the order the algorithm expanded them. The map ring and the highlighted list row mark the same article. At each frame the list shows the current branch in link order, and the status shows its clicks, the number explored so far, and the C++ time at that expansion. The list always starts at the chosen source. When bidirectional BFS works backward, the list also shows the articles reached from the target. A solid line follows the current branch from the start. A dashed line follows the current branch backward from the target. A blank row separates the branches until they join. The finished list highlights the shared article and the map circles it. Large searches show several expansions per frame. Turn the option off to skip to the result. The displayed time measures the C++ search and excludes playback.
 
-With **slow playback** on, the Wikipedia pane also opens each article shown while the search runs. Then it plays the finished route. It opens each article, scrolls to the link that leads to the next one, highlights it and moves on. A language switch opens the language menu. **pause** and **play route** control the playback, and a double-click on a row starts from that article. In a race, click links in the pane or double-click them in the list. Drag the bottom right corner of the map to resize the pane.
+With **slow playback** on, the Wikipedia pane also opens each article shown while the search runs. Then it plays the finished route. It opens each article, scrolls to the link that leads to the next one, highlights it and moves on. A language switch opens the language menu. **pause** and **play** control the playback, and a double-click on a row starts from that article. In a race, click links in the pane or double-click them in the list. Drag the bottom right corner of the map to resize the pane.
 
-The pane shows live pages from Wikipedia with its own layout and styles. A local server saves each page, style and viewed picture in `.cache/wiki`, so a route that was played once also works offline. Delete that folder to get fresh pages. Wikipedia's styles, icons and logos for all four languages are part of the project in `app/assets`, so an article that is not saved still opens offline with the real layout and its title, but without its text. To update them, delete `.cache/wiki` and run `.venv/bin/python -B -m importer.interface`. Wikipedia's scripts are switched off, so its search and banners do not work. A live page can differ from the dated graph, and the window says when a link is missing.
+The pane shows live pages from Wikipedia with its own layout and styles. A local server saves each page, style and viewed picture in `.cache/wiki`, so a route that was played once also works offline. Delete that folder to get fresh pages. Wikipedia's styles, icons and logos for all four languages are part of the project in `app/assets`, so an article that is not saved still opens offline with the real layout and its title, but without its text. Wikipedia's scripts are switched off, so its search and banners do not work. A live page can differ from the dated graph, and the window says when a link is missing.
 
 On this Mac, the project, graph, downloads and build files live in `~/Development/wikipedia-race`. Double-click **Wikipedia Race.command** or run `make run` in this folder. The window starts with Bosnian **Sarajevo** and Croatian **Zagreb**. Exclude a language, or choose **race** and follow the outgoing links yourself.
 
@@ -34,7 +34,7 @@ After setup, use `make run` or double-click the Mac launcher. To check the insta
 
 ### Build a new snapshot
 
-The distribution already contains the prepared graph. To collect a fresh copy of the dated dumps, install curl and run `.venv/bin/python -B -m importer.prepare --output data-new`. Launch it with `.venv/bin/python -B -m app.ui.window data-new`. For a source checkout with no data folder, `make prepare` builds the default snapshot.
+The distribution already contains the prepared graph. To collect a fresh copy of the dated dumps, install curl and run `.venv/bin/python -B -m importer.prepare --output data-new`. Then rename it to `data`. For a source checkout with no data folder, `make prepare` builds the default snapshot.
 
 ## Find the longest shortest route
 
@@ -46,15 +46,14 @@ Two BFS searches measure distances to and from a hub. A route through that hub g
 
 | Folder | Contents |
 |---|---|
-| `app/ui/window.py` | Opens the desktop window. |
-| `app/ui/server.py` | Answers the window's requests on this computer. |
+| `app/ui/window.py` | Opens the desktop window and answers its requests. |
 | `app/ui/index.html`, `style.css` and `app.js` | Controls, search, playback and race. |
 | `app/map_data.py` and `app/ui/map.js` | Position all articles and draw the interactive map. |
 | `app/assets/` | Wikipedia's own styles, icons, logos and one empty page per language. |
 | `app/wiki.py` and `app/ui/wiki.js` | Save Wikipedia pages, show them and scroll to the next link. |
 | `app/titles.py` | Look up names, languages and redirects in SQLite. |
 | `app/graph.py` and `app/search.cpp` | Load the link arrays and run the C++ searches. |
-| `importer/` | Wikimedia downloads, parsing and graph construction. `interface.py` fills `app/assets`. |
+| `importer/` | Wikimedia downloads, parsing and graph construction. |
 | `data/` | Article titles in SQLite and the forward and reverse link arrays. |
 
 **Vertices and links.** One vertex represents one non-redirect page in the main article namespace. An internal link is one directed click, including links that Wikimedia records from templates. Duplicate edges and self-loops are dropped. Each edition keeps its own vertex for a topic. Pages in different editions sharing a Wikidata item get a language-switch edge in each direction. Other cross-wiki links are outside this graph.

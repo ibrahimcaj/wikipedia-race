@@ -44,22 +44,11 @@ class Titles:
         raise ValueError(f'article not found in {lang}: {name or "(empty)"}')
 
     def aliases(self, article):
-        # pages can link to an old nsme.
         return [row[0] for row in self.db.execute("select title from aliases where id=?", (article,))]
 
     def articles(self, ids):
-        # sqlite needs regular integers for the id lookups.
-        ids = [int(v) for v in ids]
-        found = {}
-        # small batches fit the query limit.
-        for i in range(0, len(ids), 500):
-            batch = ids[i:i + 500]
-            marks = ",".join("?" for _ in batch)
-            for row in self.db.execute(f"select id,lang,title from articles where id in ({marks})", batch):
-                found[row[0]] = row
-        # sqlite mixes the rows, so put them back in otder.
-        return [found[v] for v in ids]
+        # one small query per article, in the same otder.
+        return [self.db.execute("select id,lang,title from articles where id=?", (int(id),)).fetchone() for id in ids]
 
     def labels(self, ids):
-        # include the edition to tell same-named articles apart.
         return [f"({lang}) {title}" for _, lang, title in self.articles(ids)]
