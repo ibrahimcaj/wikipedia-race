@@ -10,7 +10,7 @@ Turn on **slow playback** before pressing **search** to watch articles light up 
 
 With **slow playback** on, the Wikipedia pane also opens each article shown while the search runs. Then it plays the finished route. It opens each article, scrolls to the link that leads to the next one, highlights it and moves on. A language switch opens the language menu. **pause** and **play route** control the playback, and a double-click on a row starts from that article. In a race, click links in the pane or double-click them in the list. Drag the bottom right corner of the map to resize the pane.
 
-The pane shows live pages from Wikipedia with its own layout and styles. A local server saves each page, style and viewed picture in `.cache/wiki`, so a route that was played once also works offline. Delete that folder to get fresh pages. Wikipedia's scripts are switched off, so its search and banners do not work. A live page can differ from the dated graph, and the window says when a link is missing.
+The pane shows live pages from Wikipedia with its own layout and styles. A local server saves each page, style and viewed picture in `.cache/wiki`, so a route that was played once also works offline. Delete that folder to get fresh pages. Wikipedia's styles, icons and logos for all four languages are part of the project in `app/assets`, so an article that is not saved still opens offline with the real layout and its title, but without its text. To update them, delete `.cache/wiki` and run `.venv/bin/python -B -m importer.interface`. Wikipedia's scripts are switched off, so its search and banners do not work. A live page can differ from the dated graph, and the window says when a link is missing.
 
 On this Mac, the project, graph, downloads and build files live in `~/Development/wikipedia-race`. Double-click **Wikipedia Race.command** or run `make run` in this folder. The window starts with Bosnian **Sarajevo** and Croatian **Zagreb**. Exclude a language, or choose **race** and follow the outgoing links yourself.
 
@@ -50,10 +50,11 @@ Two BFS searches measure distances to and from a hub. A route through that hub g
 | `app/ui/server.py` | Answers the window's requests on this computer. |
 | `app/ui/index.html`, `style.css` and `app.js` | Controls, search, playback and race. |
 | `app/map_data.py` and `app/ui/map.js` | Position all articles and draw the interactive map. |
+| `app/assets/` | Wikipedia's own styles, icons, logos and one empty page per language. |
 | `app/wiki.py` and `app/ui/wiki.js` | Save Wikipedia pages, show them and scroll to the next link. |
 | `app/titles.py` | Look up names, languages and redirects in SQLite. |
 | `app/graph.py` and `app/search.cpp` | Load the link arrays and run the C++ searches. |
-| `importer/` | Wikimedia downloads, parsing and graph construction. |
+| `importer/` | Wikimedia downloads, parsing and graph construction. `interface.py` fills `app/assets`. |
 | `data/` | Article titles in SQLite and the forward and reverse link arrays. |
 
 **Vertices and links.** One vertex represents one non-redirect page in the main article namespace. An internal link is one directed click, including links that Wikimedia records from templates. Duplicate edges and self-loops are dropped. Each edition keeps its own vertex for a topic. Pages in different editions sharing a Wikidata item get a language-switch edge in each direction. Other cross-wiki links are outside this graph.
@@ -73,5 +74,7 @@ Python loads `app/search.so`, the compiled copy of `app/search.cpp`. The launche
 ## Source and reuse
 
 The default snapshot is **2026-12-01**, with **1,496,625 articles** and **268,177,870 directed edges** in about 2.7 GiB. The importer downloads `page`, `redirect`, `linktarget`, `pagelinks` and `page_props` directly from Wikimedia. Source URLs use `https://dumps.wikimedia.org/{edition}wiki/{date}/{edition}wiki-{date}-{table}.sql.gz`. The scratch cache releases each compressed input after use. A completed graph is published locally only after both directions have been written.
+
+The files in `app/assets` come from Wikipedia's MediaWiki interface. The Wikipedia name and logos are trademarks of the Wikimedia Foundation.
 
 Credit goes to the contributors to all four Wikipedias and Wikidata. The app uses titles, link relationships and Wikidata identifiers. Wikimedia documents CC BY-SA 4.0 and, where applicable, GFDL for original Wikipedia text. Wikidata structured data is CC0. [Wikimedia licensing](https://dumps.wikimedia.org/legal.html), [Bosnian dump](https://dumps.wikimedia.org/bswiki/20261201/), [Croatian dump](https://dumps.wikimedia.org/hrwiki/20261201/), [Serbian dump](https://dumps.wikimedia.org/srwiki/20261201/), [Serbo-Croatian dump](https://dumps.wikimedia.org/shwiki/20261201/)

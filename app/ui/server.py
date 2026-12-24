@@ -1,16 +1,17 @@
 """answer the window's requests on this computer."""
 
 import json
+import re
 from base64 import b64encode
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from subprocess import CalledProcessError
 from threading import Lock
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from ..graph import MODES
 from ..map_data import MapData
-from ..wiki import fetch
+from ..wiki import fetch, shell
 
 FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
          "/app.js": ("app.js", "text/javascript"), "/map.js": ("map.js", "text/javascript"),
@@ -97,7 +98,11 @@ def serve(graph):
             except (ValueError, TypeError, KeyError) as error:
                 self.reply(400, "text/plain", str(error).encode())
             except CalledProcessError:
-                self.reply(502, "text/plain", b"wikipedia page not available")
+                article = re.fullmatch(r"/x/(bs|hr|sr|sh)\.wikipedia\.org/wiki/([^?]+)", self.path)
+                body = shell(article[1], unquote(article[2]).replace("_", " ")) if article else b""
+                # the pane asks twice, so let it reuse this answer for a moment.
+                self.reply(502, "text/html", body, {"Content-Security-Policy": WIKI_POLICY,
+                                                    "Cache-Control": "max-age=5"})
 
         def reply(self, status, kind, body, headers={}):
             self.send_response(status)

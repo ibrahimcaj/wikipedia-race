@@ -28,7 +28,9 @@ export function prepare(article) {
 }
 
 async function load(article, job) {
-  if (!await download(article) || job !== waiting) return false;
+  // a missing article still shows wikipedia's empty page.
+  job.saved = await download(article);
+  if (job !== waiting) return false;
   const old = spare.contentDocument;
   spare.contentWindow.location.replace(job.url);
   // pictures may take long, but scrolling needs just the text and styles.
@@ -47,7 +49,9 @@ async function load(article, job) {
 
 export async function openPage(article, follow) {
   const mine = ++latest;
-  const ready = await prepare(article);
+  const loading = prepare(article);
+  const job = waiting;
+  const ready = await loading;
   // a newer click wins over a slow download.
   if (mine !== latest) return false;
   waiting = null;
@@ -56,7 +60,7 @@ export async function openPage(article, follow) {
   if (!ready) return false;
   [shown, spare] = [spare, shown];
   shown.classList.add('shown');
-  return true;
+  return job.saved;
 }
 
 function connect(page) {
