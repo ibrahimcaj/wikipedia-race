@@ -66,6 +66,13 @@ def serve(graph):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
+            try:
+                self.answer()
+            except ConnectionError:
+                # the window drops old pictures when it opens the next page.
+                pass
+
+        def answer(self):
             url = urlsplit(self.path)
             try:
                 if url.path in FILES:
@@ -87,9 +94,6 @@ def serve(graph):
                         self.reply(200, "application/json", json.dumps(data).encode())
                 else:
                     self.reply(404, "text/plain", b"not found")
-            except ConnectionError:
-                # the window drops old pictures when it opens the next page.
-                pass
             except (ValueError, TypeError, KeyError) as error:
                 self.reply(400, "text/plain", str(error).encode())
             except CalledProcessError:

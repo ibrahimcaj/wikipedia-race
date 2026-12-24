@@ -87,20 +87,31 @@ async function search(racing) {
   if (slow) {
     const bytes = Uint8Array.from(atob(result.visits), letter => letter.charCodeAt(0));
     const visits = new Int32Array(bytes.buffer);
-    for (const [path, backward, row, explored, time] of result.frames) {
+    const tested = result.frames.map(([path, backward, row]) => names.get(row < path.length ? path[row] : backward[0]));
+    for (const [step, [path, backward, row, explored, time]] of result.frames.entries()) {
       // switching slow playback off skips to the result.
       if (!$('slow').checked) break;
       const forward = row < path.length;
-      showMarks({ route: path, backward, visits: visits.subarray(0, explored), current: forward ? path[row] : backward[0] });
+      showMarks({ route: path, backward, visits: visits.subarray(0, explored), current: tested[step].id });
       const shown = path.map(id => label(names.get(id)));
       // the empty row is the gap between the two searches.
       if (backward.length) shown.push('', ...backward.map(id => label(names.get(id))));
       rows(shown, forward ? row : row + 1);
       $('status').textContent = summary(forward ? path : backward, explored, time);
+      if (tested[step] !== tested[step - 1]) {
+        tested.slice(step + 1, step + 7).forEach(download);
+        // one slow page must not hold up the whole search.
+        const opened = await Promise.race([openPage(tested[step], () => {}), sleep(3000)]);
+        if (mine !== run) return;
+        $('note').textContent = opened ? '' : 'this page could not be loaded';
+        if (tested[step + 1]) prepare(tested[step + 1]);
+      }
+      // start the pause after loading, or heavy pages just flash by.
       await sleep(result.explored <= 8 ? 450 : 160);
       if (mine !== run) return;
     }
   }
+  $('note').textContent = '';
   $('status').textContent = summary(result.route, result.explored, result.milliseconds);
   const found = result.route.map(id => names.get(id));
   if (!found.length) return;
