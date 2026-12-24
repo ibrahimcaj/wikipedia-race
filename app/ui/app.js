@@ -1,6 +1,6 @@
 // connect the controls, the map and the wikipedia pane.
 import { showLinks, showMarks, startMap } from './map.js';
-import { openPage, pointAt, preload, sleep } from './wiki.js';
+import { download, openPage, pointAt, prepare, sleep } from './wiki.js';
 
 const $ = id => document.getElementById(id);
 const list = $('list');
@@ -17,6 +17,8 @@ const get = async (name, query) => (await ask(name, query)).json();
 const article = ([id, lang, title]) => ({ id, lang, title });
 const label = ({ lang, title }) => `(${lang}) ${title}`;
 const excluded = () => [...document.querySelectorAll('#exclude input:checked')].map(box => box.value).join(' ');
+// the route moves at the same speed as the search playback.
+const pace = () => $('slow').checked ? 450 : 160;
 const clicks = count => `${count} ${count === 1 ? 'click' : 'clicks'}`;
 
 function rows(names, selected = -1) {
@@ -123,15 +125,14 @@ async function walk(start) {
     if (mine !== run) return;
     $('note').textContent = opened ? '' : 'this page could not be loaded';
     if (next) {
-      preload(next);
+      prepare(next);
+      route.slice(position + 2, position + 6).forEach(download);
       if (opened) {
-        await sleep(700);
-        if (mine !== run) return;
-        const found = await pointAt(next);
+        const found = await pointAt(next, pace());
         if (mine !== run) return;
         if (!found) $('note').textContent = 'this link is no longer on the live page';
       }
-      await sleep(1300);
+      await sleep(pace());
       if (mine !== run) return;
     }
   }
@@ -203,7 +204,8 @@ async function choose() {
   if (!move) return;
   const mine = stop();
   // show where the link is before leaving the page.
-  if (await pointAt(move)) await sleep(500);
+  prepare(move);
+  if (await pointAt(move, pace())) await sleep(pace());
   if (mine === run) visit(move);
 }
 

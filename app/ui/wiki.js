@@ -1,37 +1,65 @@
 // show wikipedia pages and point at the link to the next one.
-const frame = document.querySelector('#wiki');
+const frames = [...document.querySelectorAll('#wiki iframe')];
 export const sleep = time => new Promise(done => setTimeout(done, time));
 const address = ({ lang, title }) => `/x/${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replaceAll(' ', '_'))}`;
-let latest = 0;
+// the second frame loads the next page out of sight.
+let [shown, spare] = frames;
+let waiting = null, latest = 0, onLink;
 
-// load early so the next step does not wait for the network.
-export const preload = article => fetch(address(article)).then(answer => answer.ok, () => false);
+// saving pages early hides the slow network.
+const downloads = new Map();
+export function download(article) {
+  const url = address(article);
+  if (!downloads.has(url)) downloads.set(url, fetch(url).then(answer => answer.ok, () => false).then(ok => {
+    // a failed page may work once the network is back.
+    if (!ok) downloads.delete(url);
+    return ok;
+  }));
+  return downloads.get(url);
+}
 
-export async function openPage(article, onLink) {
+export function prepare(article) {
+  const url = address(article);
+  if (waiting?.url !== url) {
+    waiting = { url };
+    waiting.ready = load(article, waiting);
+  }
+  return waiting.ready;
+}
+
+async function load(article, job) {
+  if (!await download(article) || job !== waiting) return false;
+  const old = spare.contentDocument;
+  spare.contentWindow.location.replace(job.url);
+  // pictures may take long, but scrolling needs just the text and styles.
+  for (let end = Date.now() + 20000; Date.now() < end;) {
+    await sleep(10);
+    if (job !== waiting) return false;
+    const page = spare.contentDocument;
+    if (page && page !== old && page.readyState !== 'loading' && page.querySelector('#content') &&
+        [...page.querySelectorAll('link[rel=stylesheet]')].every(link => link.sheet)) {
+      connect(page);
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function openPage(article, follow) {
   const mine = ++latest;
-  // keep the old page visible until the new one is ready.
-  const ready = await preload(article);
+  const ready = await prepare(article);
   // a newer click wins over a slow download.
   if (mine !== latest) return false;
-  frame.style.pointerEvents = '';
-  if (!ready) {
-    frame.srcdoc = '<p style="font:16px sans-serif">this page is not saved and wikipedia did not send it.</p>';
-    return false;
-  }
-  frame.removeAttribute('srcdoc');
-  const old = frame.contentDocument;
-  // an early click would leave the page before the race can count it.
-  frame.style.pointerEvents = 'none';
-  frame.contentWindow.location.replace(address(article));
-  // pictures may take long, but scrolling needs just the text and styles.
-  for (let tries = 0; tries < 400; tries++) {
-    await sleep(50);
-    if (mine !== latest) return false;
-    const page = frame.contentDocument;
-    if (page && page !== old && page.readyState !== 'loading' && page.querySelector('#content') &&
-        [...page.querySelectorAll('link[rel=stylesheet]')].every(link => link.sheet)) break;
-  }
-  const page = frame.contentDocument;
+  waiting = null;
+  onLink = follow;
+  shown.classList.remove('shown');
+  if (!ready) return false;
+  [shown, spare] = [spare, shown];
+  shown.classList.add('shown');
+  return true;
+}
+
+function connect(page) {
   restoreMenus(page);
   page.addEventListener('submit', event => event.preventDefault());
   page.addEventListener('click', event => {
@@ -42,8 +70,6 @@ export async function openPage(article, onLink) {
     const target = parse(link);
     if (target) onLink(target);
   });
-  frame.style.pointerEvents = '';
-  return true;
 }
 
 // wikipedia does this part with its own scripts, which are switched off.
@@ -72,7 +98,7 @@ function parse(link) {
 
 function findLink(lang, titles) {
   const names = new Set(titles);
-  const links = [...frame.contentDocument.querySelectorAll('a[href]')].filter(link => {
+  const links = [...shown.contentDocument.querySelectorAll('a[href]')].filter(link => {
     const target = parse(link);
     return target && target.lang === lang && names.has(target.title);
   });
@@ -81,7 +107,7 @@ function findLink(lang, titles) {
   return text.find(link => link.getClientRects().length) || text[0] || links[0];
 }
 
-export async function pointAt({ id, lang, title }) {
+export async function pointAt({ id, lang, title }, time) {
   const link = findLink(lang, [title]) ||
     findLink(lang, await fetch(`/api/aliases?id=${id}`).then(answer => answer.json()));
   if (!link) return false;
@@ -91,14 +117,16 @@ export async function pointAt({ id, lang, title }) {
     if (box.matches('.vector-dropdown')) box.querySelector('input[type=checkbox]').checked = true;
   }
   link.style.cssText += ';background:#ffe066;outline:3px solid #ffb700;border-radius:2px';
-  link.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  // move on once the page has stopped moving.
-  let last = null, still = 0;
-  for (let tries = 0; tries < 50 && still < 4; tries++) {
-    await sleep(100);
-    const { top } = link.getBoundingClientRect();
-    still = top === last ? still + 1 : 0;
-    last = top;
+  // let the browser find the right spot, then move there at the chosen speed.
+  const view = shown.contentWindow;
+  const from = view.scrollY;
+  link.scrollIntoView({ behavior: 'instant', block: 'center' });
+  const distance = view.scrollY - from;
+  const start = performance.now();
+  for (let part = 0; part < 1;) {
+    part = Math.min(1, (performance.now() - start) / time);
+    view.scrollTo({ top: from + distance * part * part * (3 - 2 * part), behavior: 'instant' });
+    await sleep(10);
   }
   return true;
 }

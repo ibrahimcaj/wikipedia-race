@@ -211,6 +211,7 @@ def build(output, cache, date):
                 create index by_topic on topics(q);
                 create index by_title on articles(lang, folded);
                 create index by_alias on aliases(lang, title);
+                create index by_target on aliases(id);
             """)
             # write both link directions while the topic table is still open.
             total = write_graph(db, bounds, graph, work, source, date)
