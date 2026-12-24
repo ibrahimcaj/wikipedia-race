@@ -4,7 +4,7 @@ const pen = canvas.getContext('2d');
 const photo = pen.createImageData(canvas.width, canvas.height);
 // one number is one pixrl.
 const colors = new Uint32Array(photo.data.buffer);
-let points, editions, empty;
+let points, editions, empty, last;
 
 const spot = (x, y) => [x * 360 + 540, y * 360 + 425];
 const place = id => spot(points[2 * id], points[2 * id + 1]);
@@ -16,9 +16,12 @@ function pixel(id) {
 
 export function startMap(allPoints, allEditions, onPick) {
   [points, editions] = [allPoints, allEditions];
-  // gray but see through, every article fills its pixel a Bit.
-  colors.fill(0x00a0a0a0);
-  for (let id = 0; id < points.length / 2; id++) photo.data[4 * pixel(id) + 3] += 12;
+  // gray but see through, more articles make a pixel Brighter.
+  colors.fill(0x00c0c0c0);
+  for (let id = 0; id < points.length / 2; id++) {
+    const alpha = 4 * pixel(id) + 3;
+    photo.data[alpha] = Math.max(photo.data[alpha], 70) + 4;
+  }
   empty = colors.slice();
   canvas.onclick = event => {
     const zoom = canvas.width / canvas.clientWidth;
@@ -51,6 +54,7 @@ function ring(id) {
 }
 
 export function draw(path, back, visits, current) {
+  last = [path, back, visits, current];
   // start clean, then make the tested articles whote.
   colors.set(empty);
   visits.forEach(id => colors[pixel(id)] = 0xffffffff);
@@ -66,6 +70,8 @@ export function draw(path, back, visits, current) {
 }
 
 export function drawLinks(id, links) {
+  // draw the map again so the old selection is gonr.
+  draw(...last);
   pen.strokeStyle = 'gray';
   links.forEach(link => line([id, link], []));
   ring(id);
