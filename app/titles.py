@@ -8,7 +8,7 @@ class Titles:
     def __init__(self, folder):
         # open read-only so searches cannot change the catalog.
         self.db = sqlite3.connect((Path(folder).resolve() / "titles.db").as_uri() + "?mode=ro", uri=True,
-                                  # the server answers each request in its own thread.
+                                  # the server uses many thresds.
                                   check_same_thread=False)
         # use the snapshot totals to check the graph files.
         self.size, self.edges = self.db.execute("select vertices, edges from snapshot").fetchone()
@@ -44,7 +44,7 @@ class Titles:
         raise ValueError(f'article not found in {lang}: {name or "(empty)"}')
 
     def aliases(self, article):
-        # a page may link to an old name of the next article.
+        # pages can link to an old nsme.
         return [row[0] for row in self.db.execute("select title from aliases where id=?", (article,))]
 
     def articles(self, ids):
@@ -57,7 +57,7 @@ class Titles:
             marks = ",".join("?" for _ in batch)
             for row in self.db.execute(f"select id,lang,title from articles where id in ({marks})", batch):
                 found[row[0]] = row
-        # sqlite returns rows out of order, but a route needs its own order.
+        # sqlite mixes the rows, so put them back in otder.
         return [found[v] for v in ids]
 
     def labels(self, ids):

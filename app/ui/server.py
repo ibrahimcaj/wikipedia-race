@@ -1,4 +1,4 @@
-"""answer the window's requests on this computer."""
+"""the small server behind the window."""
 
 import json
 import re
@@ -13,24 +13,22 @@ from ..graph import MODES
 from ..map_data import MapData
 from ..wiki import fetch, shell
 
-FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-         "/app.js": ("app.js", "text/javascript"), "/map.js": ("map.js", "text/javascript"),
-         "/wiki.js": ("wiki.js", "text/javascript")}
-# wikipedia's scripts expect its own servers, so keep them off.
-WIKI_POLICY = "default-src 'self' data: 'unsafe-inline'; script-src 'none'"
+FILES = {"index.html": "text/html", "style.css": "text/css", "app.js": "text/javascript",
+         "map.js": "text/javascript", "wiki.js": "text/javascript"}
+# wikipedia scripts need thier own servrr, so block them.
+WIKI = {"Content-Security-Policy": "default-src 'self' data: 'unsafe-inline'; script-src 'none'"}
 
 
 class Api:
+    # each function here is one adress, like /api/find.
     def __init__(self, graph):
-        self.graph = graph
-        self.titles = graph.titles
-        self.map = MapData(graph)
+        self.graph, self.titles, self.map = graph, graph.titles, MapData(graph)
 
     def setup(self):
         return {"methods": list(MODES), "editions": self.map.editions}
 
     def points(self):
-        # raw numbers load much faster than json for 1.5 million points.
+        # raw numbers are much fastee than json here.
         return self.map.points.astype("<f4").tobytes()
 
     def suggest(self, lang, text=""):
@@ -43,23 +41,20 @@ class Api:
         return self.titles.aliases(int(id))
 
     def links(self, id, exclude=""):
-        # the map and the race both need the pages one click away.
+        # the map and the race both need the nect pages.
         links = self.graph.neighbors(int(id), self.graph.mask(exclude.split()))
-        names = self.titles.articles([int(id), *links])
-        return {"article": names[0], "links": names[1:]}
+        page, *links = self.titles.articles([int(id), *links])
+        return {"article": page, "links": links}
 
     def search(self, from_lang, from_title, to_lang, to_title, method, exclude="", slow=""):
-        start = self.titles.find(from_lang, from_title)
-        goal = self.titles.find(to_lang, to_title)
-        blocked = self.graph.mask(exclude.split())
-        route, stats = self.graph.run(start, goal, blocked, MODES[method], bool(slow))
+        start, goal = self.find(from_lang, from_title), self.find(to_lang, to_title)
+        route, stats = self.graph.run(start, goal, self.graph.mask(exclude.split()), MODES[method], bool(slow))
         frames = list(stats.playback(start, route)) if slow else []
-        # playback shows branches that are not on the final route.
+        # slow playback shows pages thst are not on the route.
         ids = {i for path, back, *_ in frames for i in (*path, *back)} | set(route)
         return {"route": route, "meeting": stats.meeting, "explored": stats.explored,
-                "milliseconds": stats.milliseconds, "frames": frames,
-                "visits": b64encode(stats.visits.astype("<i4").tobytes()).decode() if slow else "",
-                "articles": self.titles.articles(ids)}
+                "milliseconds": stats.milliseconds, "frames": frames, "articles": self.titles.articles(ids),
+                "visits": b64encode(stats.visits.astype("<i4")).decode() if slow else ""}
 
 
 def serve(graph):
@@ -70,53 +65,46 @@ def serve(graph):
             try:
                 self.answer()
             except ConnectionError:
-                # the window drops old pictures when it opens the next page.
+                # the window stopped waiting, thats fine.
                 pass
 
         def answer(self):
             url = urlsplit(self.path)
+            name = url.path[1:] or "index.html"
             try:
-                if url.path in FILES:
-                    name, kind = FILES[url.path]
-                    self.reply(200, kind, (Path(__file__).parent / name).read_bytes())
-                elif url.path.startswith("/x/"):
-                    # page downloads run side by side, so they stay outside the lock.
+                if name in FILES:
+                    self.reply(200, FILES[name], Path(__file__).with_name(name).read_bytes())
+                elif name.startswith("x/"):
                     kind, body = fetch(*self.path[3:].split("/", 1))
-                    self.reply(200, kind, body, {"Content-Security-Policy": WIKI_POLICY,
-                                                 "Cache-Control": "max-age=86400"})
-                elif url.path in ("/api/setup", "/api/points", "/api/suggest", "/api/find",
-                                  "/api/aliases", "/api/links", "/api/search"):
-                    # the catalog has one shared database connection.
+                    self.reply(200, kind, body, {**WIKI, "Cache-Control": "max-age=86400"})
+                elif name.startswith("api/") and name[4:] in vars(Api) and name[4] != "_":
+                    # one database, so one qusetion at a time.
                     with lock:
-                        data = getattr(api, url.path[5:])(**dict(parse_qsl(url.query)))
-                    if isinstance(data, bytes):
-                        self.reply(200, "application/octet-stream", data)
-                    else:
-                        self.reply(200, "application/json", json.dumps(data).encode())
+                        data = getattr(api, name[4:])(**dict(parse_qsl(url.query)))
+                    self.reply(200, "application/json", data if isinstance(data, bytes) else json.dumps(data).encode())
                 else:
                     self.reply(404, "text/plain", b"not found")
             except (ValueError, TypeError, KeyError) as error:
                 self.reply(400, "text/plain", str(error).encode())
             except CalledProcessError:
-                article = re.fullmatch(r"/x/(bs|hr|sr|sh)\.wikipedia\.org/wiki/([^?]+)", self.path)
-                body = shell(article[1], unquote(article[2]).replace("_", " ")) if article else b""
-                # the pane asks twice, so let it reuse this answer for a moment.
-                self.reply(502, "text/html", body, {"Content-Security-Policy": WIKI_POLICY,
-                                                    "Cache-Control": "max-age=5"})
+                # no internet, so show the emppty wikipedia page.
+                page = re.fullmatch(r"/x/(bs|hr|sr|sh)\.wikipedia\.org/wiki/([^?]+)", self.path)
+                body = shell(page[1], unquote(page[2]).replace("_", " ")) if page else b""
+                self.reply(502, "text/html", body, {**WIKI, "Cache-Control": "max-age=5"})
 
         def reply(self, status, kind, body, headers={}):
             self.send_response(status)
-            # titles use letters outside plain ascii.
+            # titles have letters like č and ж.
             if kind.startswith("text/") and "charset" not in kind:
                 kind += "; charset=utf-8"
-            for name, value in {"Content-Type": kind, "Content-Length": len(body), **headers}.items():
-                self.send_header(name, str(value))
+            for key, value in {"Content-Type": kind, "Content-Length": str(len(body)), **headers}.items():
+                self.send_header(key, value)
             self.end_headers()
             self.wfile.write(body)
 
         def log_message(self, *_):
-            # each page loads many pictures, which would flood the terminal.
+            # keep the terminal quiey.
             pass
 
-    # port zero picks a free port, so two windows can run together.
+    # port 0 Picks any free port.
     return ThreadingHTTPServer(("127.0.0.1", 0), Handler)

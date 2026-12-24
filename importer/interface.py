@@ -1,19 +1,18 @@
-"""save wikipedia's own styles, icons and logos inside the project."""
+"""save the wikipedia styles, icons and logos in the project."""
 
 import re
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from hashlib import sha256
 from html import unescape
 from urllib.parse import quote
 
-from app.wiki import ASSETS, CACHE, fetch, localize
+from app.wiki import ASSETS, CACHE, fetch, file_name, localize
 from .dumps import EDITIONS
 
-# any long article works, because its own text is cut out below.
+# any article is ok, its text gets cut oit.
 SAMPLES = {"sr": "Сарајево"}
 MESSAGE = "<p>this article is not saved on this computer and wikipedia did not send it.</p>"
-# each rule removes a part that belongs to the sample article.
+# cut the parts thst belong to that one article.
 CUTS = (
     (r"<script.*?</script>|<noscript>.*?</noscript>|<meta property=[^>]*>", ""),
     (r'(<div id="mw-content-text"[^>]*>).*?(?=<div id="catlinks")', rf"\1{MESSAGE}</div>"),
@@ -24,44 +23,44 @@ CUTS = (
     (r"\d+ jezika", "jezici"),
     (r"\d+ језика", "језици"),
 )
-# the article is already cut out, so uploaded pictures here are logos from the styles.
+# the article is gone, so whats lefr is styles, icons and logos.
 INTERFACE = re.compile(r"""/x/([\w.-]+)/((?:w/load\.php|w/resources/|static/|wikipedia/)[^"'\s)]+)""")
 
 
 def template(page, title):
     for pattern, text in CUTS:
         page = re.sub(pattern, text, page, flags=re.S)
-    # links hold the title in its encoded form.
+    # inside links the title is encodrd.
     return page.replace(quote(title), "{{title}}").replace(title, "{{title}}")
 
 
 def interface(body):
-    links = {(host, unescape(path)) for host, path in INTERFACE.findall(body.decode())}
-    # scripts are switched off, so there is no use in saving them.
-    return {link for link in links if "only=scripts" not in link[1]}
+    # we never run scripts, so skip thrm.
+    return {(host, unescape(path)) for host, path in INTERFACE.findall(body.decode()) if "only=scripts" not in path}
 
 
 def save(link):
     kind, body = fetch(*link)
-    name = sha256("https://{}/{}".format(*link).encode()).hexdigest()
+    name = file_name(*link)
     if not (ASSETS / name).exists():
         shutil.copy(CACHE / name, ASSETS / name)
     return interface(body) if kind.startswith("text/css") else set()
 
 
 if __name__ == "__main__":
-    # start clean so old wikipedia styles do not mix with new ones.
+    # start clean so old and new styles dont mic.
     shutil.rmtree(ASSETS, ignore_errors=True)
     ASSETS.mkdir()
-    # a few downloads at a time stay polite to wikipedia.
+    # only 4 downloads at once, be nice to wikipedua.
     with ThreadPoolExecutor(4) as pool:
         for lang in EDITIONS:
             host, title = f"{lang}.wikipedia.org", SAMPLES.get(lang, "Sarajevo")
-            fetch(host, f"wiki/{quote(title)}")
-            name = sha256(f"https://{host}/wiki/{quote(title)}".encode()).hexdigest()
-            page = template((CACHE / name).read_bytes().split(b"\n", 1)[1].decode(), title)
+            link = host, f"wiki/{quote(title)}"
+            fetch(*link)
+            # read the saved file, fetch already Changed the links.
+            page = template((CACHE / file_name(*link)).read_text().split("\n", 1)[1], title)
             (ASSETS / f"{lang}.html").write_text(page)
-            # styles point to more icons, so follow them once.
+            # the styles have links to mote icons.
             styles = interface(localize(host, page.encode()))
             icons = set().union(*pool.map(save, styles)) - styles
             list(pool.map(save, icons))
