@@ -21,7 +21,7 @@ class Window:
         root.title("wikipedia race")
         # give spare window space to the map and results.
         root.columnconfigure(2, weight=1)
-        root.rowconfigure(5, weight=1)
+        root.rowconfigure(6, weight=1)
 
         # fill both endpoints so the first search is ready to run.
         self.start = ArticleField(root, graph.titles, "bs", "Sarajevo")
@@ -49,11 +49,13 @@ class Window:
         ttk.Button(actions, text="race", command=lambda: self.search(race=True)).pack(fill="x")
         # leave room for the route or the player's next moves.
         self.results = Results(root, graph)
-        self.results.grid(row=5, columnspan=2, sticky="nsew")
+        self.results.grid(row=6, columnspan=2, sticky="nsew")
 
         # let the map span the full height of the controls.
         self.canvas = GraphView(root, graph)
-        self.canvas.grid(row=0, column=2, rowspan=6, sticky="nsew")
+        # give the clicked title its own row below race.
+        ttk.Label(root, textvariable=self.canvas.selected_title, wraplength=330).grid(row=5, columnspan=2, sticky="w")
+        self.canvas.grid(row=0, column=2, rowspan=7, sticky="nsew")
 
     def search(self, race=False):
         # stop the old timer before it can overwrite a new result.
@@ -66,25 +68,21 @@ class Window:
         # use one exclusion mask for search and race moves.
         languages = [lang for lang, checked in self.languages.items() if checked.get()]
         blocked = self.graph.mask(languages)
-        # races count clicks.
         mode = 0 if race else MODES[self.method.get()]
+        record = self.slow.get() and not race
         try:
-            # resolve both typed names before starting the search.
-            start, goal = self.start.selected(), self.goal.selected()
-            # save the visit order only when it will be played back.
-            route, stats = self.graph.run(start, goal, blocked, mode,
-                                          record=self.slow.get() and not race)
+            start = self.start.selected()
+            goal = self.goal.selected()
+            route, stats = self.graph.run(start, goal, blocked, mode, record)
         except ValueError as error:
-            # show input errors beside the controls so the user can retry.
             self.results.status.configure(text=str(error))
             return
-        # animate recorded visits or show the finished route right away.
         if len(stats.visits):
-            self.play(stats, start, route, mode, lambda: self.show_result(route, stats, race, blocked))
+            self.play(stats, start, route, lambda: self.show_result(route, stats, race, blocked))
         else:
             self.show_result(route, stats, race, blocked)
 
-    def play(self, stats, source, route, mode, finish):
+    def play(self, stats, source, route, finish):
         # use the real visit order, with longer pauses for short searches.
         frames = stats.playback(source, route)
         delay = 450 if stats.explored <= 8 else 160
@@ -99,20 +97,22 @@ class Window:
                 return
             # keep the map and the list on the same recorded visit.
             path, toward_goal, row, explored, elapsed = step
-            self.canvas.visits = stats.visits[:explored]
-            self.canvas.current = path[row] if row < len(path) else toward_goal[0]
-            # draw each live branch in its own direction.
-            self.canvas.route = path if mode == 0 else []
-            self.canvas.backward = toward_goal
-            self.canvas.draw()
-            # use the active branch for the click count in this frame.
-            self.results.show_path(path, toward_goal, row)
-            self.show_stats(path if row < len(path) else toward_goal, explored, elapsed)
+            self.draw_step(path, toward_goal, row, stats.visits[:explored], explored, elapsed)
             # let the window handle clicks before drawing the next frane.
             self.timer = self.canvas.after(delay, frame)
 
         # show the first visit without waiting for a timer.
         frame()
+
+    def draw_step(self, path, toward_goal, row, visits, explored, elapsed):
+        # use the same branch for the line, the ring and the selected list row.
+        self.canvas.visits = visits
+        self.canvas.current = path[row] if row < len(path) else toward_goal[0]
+        self.canvas.route = path
+        self.canvas.backward = toward_goal
+        self.canvas.draw()
+        self.results.show_path(path, toward_goal, row)
+        self.show_stats(path if row < len(path) else toward_goal, explored, elapsed)
 
     def show_stats(self, route, explored, milliseconds):
         # count links between pages, including zero for a single page.

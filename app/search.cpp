@@ -55,6 +55,37 @@ static Path route_to(const Path &parent, Id start, Id end) {
     return path;
 }
 
+// the offline diameter script needs a distance to every reachable page.
+extern "C" void bfs_distances(Links out, Links in, int n, Id start, Id *distance) {
+    std::fill(distance, distance + n, -1);
+    distance[start] = 0;
+    Path layer{start}, next;
+    for (Id depth = 0; !layer.empty(); ++depth) {
+        next.clear();
+        if (layer.size() > static_cast<size_t>(n) / 32) {
+            // a wide layer can reach a page through any one of its incoming links.
+            for (Id v = 0; v < n; ++v) {
+                if (distance[v] >= 0) continue;
+                for (auto p = in.begin(v); p != in.end(v); ++p) {
+                    if (distance[*p] != depth) continue;
+                    distance[v] = depth + 1;
+                    next.push_back(v);
+                    break;
+                }
+            }
+        } else {
+            for (Id u : layer) {
+                for (auto p = out.begin(u); p != out.end(u); ++p) {
+                    if (distance[*p] >= 0) continue;
+                    distance[*p] = depth + 1;
+                    next.push_back(*p);
+                }
+            }
+        }
+        layer.swap(next);
+    }
+}
+
 // each layer adds one click.
 static Path shortest(Links out, Links in, int n, Id start, Id goal,
                      const uint8_t *blocked, bool baseline, Stats &stats, const Trace &trace) {

@@ -7,6 +7,9 @@ import numpy as np
 from ..map_data import MapData, pixels
 
 
+MARKER_WIDTH = 1
+
+
 def photo(shades):
     # tkinter can read these grey pixels as a single image.
     h, w = shades.shape
@@ -26,6 +29,7 @@ class GraphView(tk.Canvas):
         # track the search highlight separately from the user's click.
         self.current = None
         self.selected = None
+        self.selected_title = tk.StringVar(self)
         # wait for the canvas size before building the background.
         self.pending = None
         self.image = None
@@ -48,6 +52,14 @@ class GraphView(tk.Canvas):
         article = int(np.argmin(distances))
         # eight pixels is close enough to count as a hit.
         self.selected = article if distances[article] <= 64 else None
+        label = ""
+        if self.selected is not None:
+            name, = self.graph.titles.labels([article])
+            # adjacent offsets count the links drawn for this page.
+            offsets, _ = self.graph.outgoing
+            count = int(offsets[article + 1] - offsets[article])
+            label = f"{name} ({count})"
+        self.selected_title.set(label)
         self.draw()
 
     def resize(self):
@@ -73,6 +85,7 @@ class GraphView(tk.Canvas):
         self.visits = ()
         self.current = None if row is None else route[row]
         self.selected = None
+        self.selected_title.set("")
         self.draw()
 
     def draw(self):
@@ -105,7 +118,7 @@ class GraphView(tk.Canvas):
                 spokes[:, 2:] = self.points[links]
                 self.create_line(spokes.tolist(), fill="#909090")
             # a square marks which page the user picked.
-            self.create_rectangle(x-5, y-5, x+5, y+5, outline="white")
+            self.create_rectangle(x-5, y-5, x+5, y+5, outline="white", width=MARKER_WIDTH)
         if self.route:
             points = self.points[self.route]
             # an arrow needs at least two points.
@@ -113,10 +126,10 @@ class GraphView(tk.Canvas):
                 self.create_line(points.tolist(), fill="white", arrow="last")
             # mark only the ends when too many dots would cover the line.
             for x, y in (points if len(points) <= 32 else points[[0, -1]]):
-                self.create_oval(x-3, y-3, x+3, y+3, fill="white")
+                self.create_oval(x-3, y-3, x+3, y+3, fill="white", outline="white", width=MARKER_WIDTH)
             # a ring identifies the start of the forward branch.
             x, y = points[0]
-            self.create_oval(x-7, y-7, x+7, y+7, outline="white")
+            self.create_oval(x-7, y-7, x+7, y+7, outline="white", width=MARKER_WIDTH)
         if self.backward:
             # reverse the points so the dashes lead out from the target.
             points = self.points[self.backward[::-1]]
@@ -124,11 +137,11 @@ class GraphView(tk.Canvas):
                 self.create_line(points.tolist(), fill="white", dash=(5, 3), arrow="last")
             # a square marks where the backward search began.
             x, y = points[0]
-            self.create_rectangle(x-4, y-4, x+4, y+4, outline="white")
+            self.create_rectangle(x-4, y-4, x+4, y+4, outline="white", width=MARKER_WIDTH)
         if self.current is not None:
             # ring the same article that the list highlights.
             x, y = self.points[self.current]
-            self.create_oval(x-9, y-9, x+9, y+9, outline="white", width=2)
+            self.create_oval(x-7, y-7, x+7, y+7, outline="white", width=MARKER_WIDTH)
         # draw edition names last so they stay readable.
         for lang, point in self.labels.items():
             self.create_text(*point, text=lang, fill="white")

@@ -77,11 +77,24 @@ class Graph:
         self.links = [Links(offsets.ctypes.data, ids.ctypes.data)
                       for offsets, ids in (self.outgoing, self.incoming)]
         # load the compiled search from beside this module.
-        self.engine = c.CDLL(str(Path(__file__).with_name("search.so"))).search_with_steps
+        library = c.CDLL(str(Path(__file__).with_name("search.so")))
+        self.engine = library.search_with_steps
         # match the c++ arguments so addresses keep their full size.
         self.engine.argtypes = [Links, Links, c.c_int, c.c_int32, c.c_int32,
                                 c.c_void_p, c.c_int, c.c_void_p, c.c_void_p, c.c_void_p, c.c_void_p]
         self.engine.restype = Stats
+        self.scan = library.bfs_distances
+        self.scan.argtypes = [Links, Links, c.c_int, c.c_int32, c.c_void_p]
+        self.scan.restype = None
+
+    def distances(self, start, reverse=False):
+        if not 0 <= start < self.size:
+            raise ValueError("unknown article id")
+        # swapping the link files gives distances to the start page.
+        links = self.links[::-1] if reverse else self.links
+        distance = np.empty(self.size, dtype=np.int32)
+        self.scan(*links, self.size, start, distance.ctypes.data)
+        return distance
 
     def read_links(self, folder, direction):
         prefix = Path(folder) / direction

@@ -8,11 +8,11 @@ The black canvas shows the entire graph. Each cloud is labeled at its center wit
 
 Turn on **slow playback** before pressing **search** to watch articles light up in the order the algorithm expanded them. The map ring and the highlighted list row mark the same article. At each frame the list shows the current branch in link order, and the status shows its clicks, the number explored so far, and the C++ time at that expansion. The list always starts at the chosen source. When bidirectional BFS works backward, the list also shows the articles reached from the target. A solid line follows the current branch from the start. A dashed line follows the current branch backward from the target. A blank row separates the branches until they join. The finished list highlights the shared article and the map circles it. Large searches show several expansions per frame. Turn the option off to skip to the result. The displayed time measures the C++ search and excludes playback.
 
-On this Mac, the project, graph, downloads and build files live in `/Volumes/Development/wikipedia-race`. Connect the Development volume and double-click **Wikipedia Race.command** or run `make run` in this folder. The window starts with Bosnian **Sarajevo** and Croatian **Zagreb**. Exclude a language, or choose **race** and follow the outgoing links yourself.
+On this Mac, the project, graph, downloads and build files live in `~/Development/wikipedia-race`. Double-click **Wikipedia Race.command** or run `make run` in this folder. The window starts with Bosnian **Sarajevo** and Croatian **Zagreb**. Exclude a language, or choose **race** and follow the outgoing links yourself.
 
 ## Run on another laptop
 
-For a defense on your own Mac, connect the Development drive and double-click **Wikipedia Race.command**. The app can search and run races offline.
+For a defense on your own Mac, open the project folder and double-click **Wikipedia Race.command**. The app can search and run races offline.
 
 For a second Mac or a little-endian Linux laptop, take **wikipedia-race-desktop.tar.gz** on an external drive. It includes the source, launcher, SQLite catalog and both directions of the graph. Allow about 3 GiB of free space for the extracted folder, in addition to the archive.
 
@@ -31,6 +31,12 @@ After setup, use `make run` or double-click the Mac launcher. To check the insta
 ### Build a new snapshot
 
 The distribution already contains the prepared graph. To collect a fresh copy of the dated dumps, install curl and run `.venv/bin/python -B -m importer.prepare --output data-new`. Launch it with `.venv/bin/python -B -m app.ui.window data-new`. For a source checkout with no data folder, `make prepare` builds the default snapshot.
+
+## Find the longest shortest route
+
+From the project root, run `make` and then `.venv/bin/python -B longest.py`. The script prints a pair of articles and the shortest route between them with the greatest click count in the snapshot. It considers all four editions, treats links as directed, and skips unreachable pairs. The data folder and hub article ID are fixed at the top of the script.
+
+Two BFS searches measure distances to and from a hub. A route through that hub gives an upper bound for each reachable pair it connects. The script checks pairs that could beat the current best and separately searches the parts the hub cannot connect. It prints the result once the maximum is proven. This is an offline analysis and can take longer than an interactive search.
 
 ## How it works
 
